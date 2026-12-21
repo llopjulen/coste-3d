@@ -2,6 +2,18 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-21, Correos automáticos a los usuarios, y arreglo del webhook de Polar
+- Archivo y sitio: supabase/functions/notify/, supabase/functions/_shared/mails.js y su test, supabase/functions/_shared/http.ts, supabase/functions/polar-webhook/index.ts, docs/ENCENDER-LA-NUBE.md.
+- Qué cambió: cuando un cliente contesta un presupuesto, a quien lo hizo le llega un correo. Tres días antes de acabar la prueba, otro que dice que no se cobra nada. Además se arregla un fallo que ya estaba: `polar-webhook` importaba `Deno` de http.ts, donde es solo un tipo, y al empaquetarla no compilaba. Los pagos no habrían llegado.
+- Por qué:
+  - **Solo a quien ya usa layercents.** El correo publicitario a empresas que no lo han pedido está prohibido en España (LSSI, artículo 21), también si son empresas y aunque publiquen su dirección.
+  - **`justAnswered` mira el cambio y no el estado:** se envía al pasar de «enviado» a «contestado». Si la fila se vuelve a guardar no sale otro.
+  - **La prueba se avisa con una ventana de 24 horas** (empezó hace entre 11 y 12 días) y no con una columna «ya avisado»: corriendo una vez al día, cada prueba cae dentro una sola vez. Hay un test. A cambio, si la tarea falla un día, los de ese día se quedan sin aviso.
+  - **El candado es un secreto en la cabecera,** comparado en tiempo constante; sin secreto puesto, lo rechaza todo.
+- Concepto nuevo: `declare const` en TypeScript. Dice «esto existe, no lo compruebes», pero no crea nada: al quitar los tipos, desaparece. Por eso no se puede exportar.
+- De la carrera: Sistemas distribuidos: un evento puede repetirse, y el efecto tiene que ser uno. Seguridad: comparación en tiempo constante e inyección de cabeceras (se quitan los saltos de línea de lo que escribe el cliente).
+- Cómo probarlo: `npm test`. De verdad, el apartado 2 de docs/ENCENDER-LA-NUBE.md.
+
 ### 2026-12-21, Inventario de filamento
 - Archivo y sitio: src/spools.js, src/spoolsStore.js, src/useSpools.js, src/Inventory.jsx (nuevos); src/orders.js (`filaments` en las líneas), src/calculate.js (`normalizeExtras`), src/backup.js, src/route.js, src/App.jsx (`SpoolPicker`, aviso de falta y pestaña), i18n.
 - Qué cambió: pestaña Inventario con tus bobinas. En la calculadora eliges la bobina, se rellenan su precio y su peso, y avisa si no llega para el pedido. Los pedidos reservan los gramos y los descuentan al pasar a «Listo». Pesar la bobina corrige lo que queda.

@@ -43,4 +43,3 @@ export function rpc(name: string, args: unknown, auth?: string) {
     body: JSON.stringify(args),
   })
 }
-export { Deno }

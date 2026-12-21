@@ -2,7 +2,8 @@
    Deploy with --no-verify-jwt: Polar has no session; the signature is the proof.
    Secrets: POLAR_WEBHOOK_SECRET, POLAR_PRODUCT_MONTH, POLAR_PRODUCT_YEAR. */
 import { subscriptionFrom, verifyWebhook } from '../_shared/polar.js'
-import { Deno, env, json, rpc } from '../_shared/http.ts'
+import { env, json, rpc } from '../_shared/http.ts'
+declare const Deno: { serve(h: (r: Request) => Promise<Response> | Response): void }
 
 Deno.serve(async req => {
   if (req.method !== 'POST') return json(req, 405, { error: 'method' })

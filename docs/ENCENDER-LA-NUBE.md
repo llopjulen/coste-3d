@@ -23,6 +23,13 @@ En el panel de Supabase, Authentication → URL Configuration:
 El correo que trae Supabase es para pruebas y manda muy pocos por hora. Para gente de verdad hace falta un proveedor (por ejemplo Resend, con el dominio verificado en el DNS de Cloudflare):
 - Authentication → SMTP Settings, con sus datos: es el que envía los enlaces para entrar.
 - Para las invitaciones: `supabase secrets set RESEND_API_KEY=… MAIL_FROM="layercents <hola@layercents.com>"`. Sin esto las invitaciones también funcionan: la web enseña el enlace para mandarlo a mano.
+- Para los correos automáticos (el cliente ha contestado un presupuesto, y faltan 3 días de prueba):
+  1. Inventa una clave larga y guárdala: `supabase secrets set NOTIFY_SECRET=…`
+  2. `supabase functions deploy notify --no-verify-jwt`
+  3. Database → Webhooks → crear uno en la tabla `quote_links`, evento Update, tipo HTTP POST a `https://<proyecto>.supabase.co/functions/v1/notify`, con la cabecera `x-notify-secret` y tu clave.
+  4. Integrations → Cron → una tarea diaria (`0 8 * * *`) que llame a la misma dirección, con la misma cabecera y el cuerpo `{"type":"trials"}`.
+
+  **Prueba:** acepta un presupuesto tuyo desde su enlace; el correo tiene que llegarte en un minuto.
 
 ## 3. El cobro (Polar)
 

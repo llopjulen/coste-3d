@@ -124,6 +124,7 @@ Es una SPA (single-page application) de React 19 compilada con Vite 8, sin backe
 | `src/Workspace.jsx`, `src/CloudFleet.jsx`, `src/OperatorQueue.jsx` | El taller (plan, personas, ordenadores), la flota desde fuera y la cola del operario. |
 | `src/ShareQuote.jsx`, `src/SharedQuote.jsx`, `src/QuoteLinks.jsx`, `src/QuoteSheet.jsx` | Enviar un presupuesto con enlace, lo que ve el cliente, la lista de enviados, y la hoja que comparten. |
 | `supabase/functions/` | Lo que habla con otros servicios: `billing` y `polar-webhook` (cobro), `member-invite` (correo), `account-delete`. |
+| `supabase/functions/notify` | Correos automáticos a los usuarios: respuesta a un presupuesto y fin de la prueba. Los textos y a quién se envía, en `_shared/mails.js` (con tests). |
 | `docs/ENCENDER-LA-NUBE.md` | Los pasos para poner la nube y el cobro en marcha. |
 | `docs/MAPA.md` | Este archivo. |
 | `docs/INVENTARIO.md` | Inventario de filamento (todavía sin código): bobinas, movimientos, reservas derivadas de los pedidos, contrato del adaptador `spoolsStore`, esquema para Supabase, lo que necesitan las etiquetas y el plan de PRs. |
