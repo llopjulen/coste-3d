@@ -32,7 +32,7 @@ const RESULT_KEYS = {
 }
 
 /* One printer: name, connection, what it's doing and how far along. */
-function PrinterCard({ printer }) {
+export function PrinterCard({ printer }) {
   const { t } = useI18n()
   const { job } = printer
   const online = printer.connection === 'online'
@@ -78,7 +78,7 @@ function PrinterCard({ printer }) {
 const fmtRate = rate => (rate === null ? '—' : `${Math.round(rate * 100)} %`)
 
 /* What the job log says: four figures and the latest prints. */
-function PrintHistory({ jobs }) {
+export function PrintHistory({ jobs }) {
   const { t, tp, locale } = useI18n()
   const sum = summarize(jobs, { days: WINDOW_DAYS })
   const perPrinter = summarizeByPrinter(jobs, { days: WINDOW_DAYS })

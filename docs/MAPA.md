@@ -97,9 +97,25 @@ Es una SPA (single-page application) de React 19 compilada con Vite 8, sin backe
 | `agent/ftps.js` | Sonda de FTPS (`npm run agent -- probe-ftps <id>`): conecta al puerto 990 de una Bambu, comprueba la huella del certificado ANTES de enviar el código, inicia sesión y sale. Responde a una sola pregunta: ¿se pueden bajar los 3MF en modo normal? No lee ni escribe nada en la impresora. |
 | `agent/fakeBroker.js` | Una impresora de mentira para los tests: habla MQTT, graba lo que le mandan y contesta como una Bambu. |
 | `agent/handler.js` | Qué responde el agente a cada petición: seguridad (Host, Origin, CORS, preflight) y rutas: `/health` y `/printers` (solo lectura). `PROTOCOL` es la versión del contrato con la web. |
-| `supabase/migrations/20261028000000_init.sql` | Esquema de la base de datos en la nube (todavía sin conectar a la web): `quotes`, `business`, `agents`, `printers`, `printer_status`, `jobs`, `subscriptions`, `pairings`. Cada tabla con RLS y con los permisos de `anon` y `authenticated` quitados y devueltos uno a uno. Diseño en `docs/NUBE.md`. |
+| `supabase/migrations/20261105…_workspaces.sql` | El taller: `workspaces`, `memberships`, `invitations`, `is_member`, `has_role` y sus permisos y políticas. Cada línea comentada. |
+| `supabase/migrations/20261106…_quotes_business.sql` | `quotes`, `business`, los triggers `set_updated_at` y `set_created_by`, y `create_workspace`. |
+| `supabase/migrations/20261221000000_billing.sql` | El plan: `subscriptions` (la escribe el webhook de Polar), `trials` (14 días por persona), `has_plan`, y las políticas restrictivas que dejan el taller en solo lectura sin plan. |
+| `supabase/migrations/20261221010000_orders.sql` | Pedidos y clientes en 8 tablas (producción y finanzas), `next_order_number`, `save_order`, `set_order_status`. |
+| `supabase/migrations/20261221020000_members.sql` | Invitar, aceptar, quitar, cambiar rol, listar miembros, `delete_my_workspaces` y `seat_limit`. |
+| `supabase/migrations/20261221030000_fleet.sql` | Agentes vinculados, impresoras, estado y trabajos. El agente entra por `agent_pair_start`, `agent_pair_poll` y `agent_push`. |
+| `supabase/migrations/20261221040000_quote_links.sql` | Presupuestos online: `quote_links`, `open_quote`, `answer_quote`, `cancel_quote_link`. |
+| `supabase/tests/cloud.test.sql` | 76 tests del plan, las personas, la flota y los presupuestos online. |
+| `supabase/reference/` | El primer esquema (modelo `user_id`, 2026-10-28), solo como referencia. Supabase no lo aplica. |
 | `supabase/tests/workspaces.test.sql` | Tests pgTAP del modelo de taller: `workspaces`, `memberships`, `invitations`, `quotes`, `business`, `is_member`/`has_role` y `create_workspace`, con una persona por rol y otro taller aparte. Se ejecutan con `supabase test db` (Supabase ya trae pgTAP, los roles y `auth.users`). Fijan el contrato de `docs/TALLER.md`: la migración de Julen tiene que pasarlos.
 | `agent/*.test.js` | Tests del agente con `node:test` (`npm test`), sin dependencias: HTTP (`handler`), MQTT byte a byte (`mqtt`), driver de Bambu con TLS de verdad (`bambu`; se saltan sin openssl), configuración (`config`), registro de trabajos (`jobs`, con reloj falso), driver de Moonraker (`moonraker`, contra HTTP de verdad) y el comando `add` de punta a punta (`setup`). |
+| `src/cloud/live.js` | Enciende Supabase si la web se construyó con `VITE_CLOUD=on`. Entrar, salir y borrar la cuenta. |
+| `src/cloud/api.js` | Todo lo que las pantallas piden al servidor. `mockApi.js` es la versión de mentira (`?cloud=mock`). |
+| `src/cloud/sync.js`, `src/cloud/useCloud.js` | La fusión de presupuestos entre dispositivos, y los hooks que la ejecutan y dicen en qué taller estás. |
+| `src/cloud/ordersCloud.js` | Los pedidos en la nube, con el mismo contrato que `ordersStore.js`. |
+| `src/Workspace.jsx`, `src/CloudFleet.jsx`, `src/OperatorQueue.jsx` | El taller (plan, personas, ordenadores), la flota desde fuera y la cola del operario. |
+| `src/ShareQuote.jsx`, `src/SharedQuote.jsx`, `src/QuoteLinks.jsx`, `src/QuoteSheet.jsx` | Enviar un presupuesto con enlace, lo que ve el cliente, la lista de enviados, y la hoja que comparten. |
+| `supabase/functions/` | Lo que habla con otros servicios: `billing` y `polar-webhook` (cobro), `member-invite` (correo), `account-delete`. |
+| `docs/ENCENDER-LA-NUBE.md` | Los pasos para poner la nube y el cobro en marcha. |
 | `docs/MAPA.md` | Este archivo. |
 | `docs/INVENTARIO.md` | Inventario de filamento (todavía sin código): bobinas, movimientos, reservas derivadas de los pedidos, contrato del adaptador `spoolsStore`, esquema para Supabase, lo que necesitan las etiquetas y el plan de PRs. |
 | `docs/IMPRESORAS.md` | Investigación por marca (Bambu, Klipper/Moonraker, Prusa, Creality, Elegoo, Anycubic, Flashforge, OctoPrint): protocolo, puerto, credenciales, qué se puede leer, y el orden del plan. |
@@ -201,6 +217,9 @@ Todo se guarda en EUR. Al arrancar, `App` pide los tipos de cambio a `api.frankf
 | `orderCounter` | Entero: el último número de pedido dado; nunca baja | `ordersStore.nextOrderNumber`, `applyRestore` | `ordersStore.nextOrderNumber` |
 | `lastBackupAt` | Fecha ISO de la última copia en este dispositivo; no va dentro de la copia | `downloadBackup`, `applyRestore` | `App` |
 | `agentEnabled` | `'1'` si este navegador enseña la pestaña Printers; tampoco va en la copia | `agent.js` (`setAgentEnabled`, `consumeAgentOptIn`) | `App` al arrancar |
+| `cloudSync` | Con qué taller se sincroniza este navegador y la huella de cada presupuesto la última vez. No va en la copia | `src/cloud/useCloud.js` | el mismo |
+| `cloudInvite` | Una invitación abierta, hasta que la persona entra en su cuenta. No va en la copia | `consumeInvite` en `src/cloud/useCloud.js` | `useCloud` |
+| `layercents-session` | La sesión de Supabase | `src/cloud/live.js` | supabase-js |
 | `theme` | `'light'` o `'dark'`, la elección de tema de este dispositivo; si no existe, manda el sistema. Tampoco va en la copia | `theme.js` (`saveTheme`) | `index.html` (antes de pintar) y `App` |
 | `lang` | `'en'`, `'es'` o `'fr'`, el idioma de la interfaz de este dispositivo. Tampoco va en la copia | `i18n/index.js` (`saveLang`) | `i18n/Provider.jsx` |
 
