@@ -2,6 +2,21 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-21, La nube en la web: taller, sincronización, equipo, presupuestos con enlace y cobro
+- Archivo y sitio: src/cloud/ (api.js, live.js, sync.js, ordersCloud.js, useCloud.js, links.js, mockApi.js), src/Workspace.jsx, src/CloudFleet.jsx, src/OperatorQueue.jsx, src/ShareQuote.jsx, src/SharedQuote.jsx, src/QuoteLinks.jsx, src/QuoteSheet.jsx (la hoja, sacada de CustomerQuote.jsx), src/Account.jsx, src/Plans.jsx, src/App.jsx, src/main.jsx, supabase/functions/, docs/ENCENDER-LA-NUBE.md, docs/legal/.
+- Qué cambió: todo lo del plan Taller tiene pantalla. Está apagado en producción hasta poner `VITE_CLOUD=on`. Se puede ver entero sin backend con `?cloud=mock` (y `&role=operator`).
+- Por qué:
+  - **Interruptor aparte de las claves.** `.env.local` ya tiene la URL y la anon key, así que sin `VITE_CLOUD` el próximo `npm run deploy` habría encendido la nube sin querer.
+  - **Sincronizar con una fusión a tres bandas** (src/cloud/sync.js), como git: además de «aquí» y «allí» se recuerda cómo estaba cada presupuesto la última vez. Sin esa base, «está allí y no aquí» puede ser «nuevo allí» o «borrado aquí». Descartado: que gane siempre la fecha más nueva, porque los relojes de dos dispositivos no coinciden y los borrados no tienen fecha.
+  - **Los pedidos no se editan sin conexión.** Se ven (hay copia local), pero dos personas editando un pedido a la vez sin red habría que juntarlas a mano, y es dinero.
+  - **Activar sin conexión falla a propósito.** La primera versión daba los pedidos por subidos si no podía mirar; el siguiente arranque los habría borrado del dispositivo. Hay un test.
+  - **Los enlaces llevan el secreto detrás de `#`:** esa parte de la dirección no se envía al servidor, así que no queda en ningún registro.
+  - **supabase-js se carga solo si hace falta** (sesión, enlace o pantalla de Cuenta): quien usa la calculadora no lo descarga.
+  - **Firma del webhook de Polar:** cambió el 2026-09-08. Los secretos nuevos se decodifican en base64 y los viejos se usan tal cual; se prueban los dos.
+- Concepto nuevo: HMAC. Es una huella de un mensaje hecha con una clave que solo conocen los dos lados: `HMAC(clave, mensaje)`. Quien no tiene la clave no puede calcularla, así que si coincide, el aviso es de Polar y nadie lo ha tocado. La comparación recorre todas las letras aunque la primera falle, para no dar pistas por el tiempo que tarda.
+- De la carrera: Sistemas distribuidos: réplicas que divergen y se reconcilian; idempotencia (el mismo webhook dos veces deja lo mismo). Seguridad: HMAC, PKCE y mínimo privilegio. Bases de datos: borrado lógico (tombstone).
+- Cómo probarlo: `npm test`. Con `npm run build && npm run preview`: `/es/?cloud=mock&view=account`, entra con cualquier correo y mira Cuenta, Impresoras, Planes e Historial. `/es/?cloud=mock#quote=demo` es lo que ve el cliente. Lo de verdad, con docs/ENCENDER-LA-NUBE.md.
+
 ### 2026-12-21, La base de datos entera: taller, plan, pedidos, personas, flota y presupuestos online
 - Archivo y sitio: supabase/migrations/ (siete archivos), supabase/tests/cloud.test.sql (nuevo), supabase/reference/ (el esquema antiguo, movido), docs/NUBE.md, docs/MAPA.md.
 - Qué cambió: las dos primeras migraciones son las que escribió Julen en su rama `feature/supabase-orders`, reconstruidas aquí porque esa rama no estaba en GitHub, con comentarios por línea y algún `check` de longitud más. Las otras cinco son nuevas. Pasan los 95 tests del taller, los 90 de pedidos y 76 nuevos.

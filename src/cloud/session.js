@@ -11,15 +11,14 @@
      sendLink(email)          -> Promise<void>   (throws CloudError on failure)
      signOut()                -> Promise<void>
      deleteAccount()          -> Promise<void>
+     api()                    -> Promise<everything else: api.js>
 
    Two adapters:
    - mock (this file): fake, in memory and sessionStorage, to build and test
      the screens before the backend exists. Turned on with ?cloud=mock in
      the address, only for this tab.
-   - live: Julen's, with supabase-js, in its own file. It calls
-     registerCloudAdapter(adapter) once at start (main.jsx). The login and
-     the security are his to write (CLAUDE.md); this file is the contract
-     they plug into, so the screens don't change when it lands.
+   - live: Supabase (live.js). main.jsx calls installLive() once at start,
+     which registers it only in a build made with VITE_CLOUD=on.
 
    With neither, cloudMode() is 'off' and the account entry is not shown:
    nothing changes for anyone using layercents.com today.
@@ -92,4 +91,10 @@ export const mockAdapter = {
   },
   async signOut() { await wait(200); writeMock(null) },
   async deleteAccount() { await wait(500); writeMock(null) },
+  async api() {
+    const { createMockApi } = await import('./mockApi.js')
+    mockApi ??= createMockApi(new URLSearchParams(window.location.search).get('role') === 'operator' ? 'operator' : 'owner')
+    return mockApi
+  },
 }
+let mockApi = null

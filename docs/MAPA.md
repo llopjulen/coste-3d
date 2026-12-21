@@ -108,6 +108,14 @@ Es una SPA (single-page application) de React 19 compilada con Vite 8, sin backe
 | `supabase/reference/` | El primer esquema (modelo `user_id`, 2026-10-28), solo como referencia. Supabase no lo aplica. |
 | `supabase/tests/workspaces.test.sql` | Tests pgTAP del modelo de taller: `workspaces`, `memberships`, `invitations`, `quotes`, `business`, `is_member`/`has_role` y `create_workspace`, con una persona por rol y otro taller aparte. Se ejecutan con `supabase test db` (Supabase ya trae pgTAP, los roles y `auth.users`). Fijan el contrato de `docs/TALLER.md`: la migración de Julen tiene que pasarlos.
 | `agent/*.test.js` | Tests del agente con `node:test` (`npm test`), sin dependencias: HTTP (`handler`), MQTT byte a byte (`mqtt`), driver de Bambu con TLS de verdad (`bambu`; se saltan sin openssl), configuración (`config`), registro de trabajos (`jobs`, con reloj falso), driver de Moonraker (`moonraker`, contra HTTP de verdad) y el comando `add` de punta a punta (`setup`). |
+| `src/cloud/live.js` | Enciende Supabase si la web se construyó con `VITE_CLOUD=on`. Entrar, salir y borrar la cuenta. |
+| `src/cloud/api.js` | Todo lo que las pantallas piden al servidor. `mockApi.js` es la versión de mentira (`?cloud=mock`). |
+| `src/cloud/sync.js`, `src/cloud/useCloud.js` | La fusión de presupuestos entre dispositivos, y los hooks que la ejecutan y dicen en qué taller estás. |
+| `src/cloud/ordersCloud.js` | Los pedidos en la nube, con el mismo contrato que `ordersStore.js`. |
+| `src/Workspace.jsx`, `src/CloudFleet.jsx`, `src/OperatorQueue.jsx` | El taller (plan, personas, ordenadores), la flota desde fuera y la cola del operario. |
+| `src/ShareQuote.jsx`, `src/SharedQuote.jsx`, `src/QuoteLinks.jsx`, `src/QuoteSheet.jsx` | Enviar un presupuesto con enlace, lo que ve el cliente, la lista de enviados, y la hoja que comparten. |
+| `supabase/functions/` | Lo que habla con otros servicios: `billing` y `polar-webhook` (cobro), `member-invite` (correo), `account-delete`. |
+| `docs/ENCENDER-LA-NUBE.md` | Los pasos para poner la nube y el cobro en marcha. |
 | `docs/MAPA.md` | Este archivo. |
 | `docs/INVENTARIO.md` | Inventario de filamento (todavía sin código): bobinas, movimientos, reservas derivadas de los pedidos, contrato del adaptador `spoolsStore`, esquema para Supabase, lo que necesitan las etiquetas y el plan de PRs. |
 | `docs/IMPRESORAS.md` | Investigación por marca (Bambu, Klipper/Moonraker, Prusa, Creality, Elegoo, Anycubic, Flashforge, OctoPrint): protocolo, puerto, credenciales, qué se puede leer, y el orden del plan. |
@@ -209,6 +217,9 @@ Todo se guarda en EUR. Al arrancar, `App` pide los tipos de cambio a `api.frankf
 | `orderCounter` | Entero: el último número de pedido dado; nunca baja | `ordersStore.nextOrderNumber`, `applyRestore` | `ordersStore.nextOrderNumber` |
 | `lastBackupAt` | Fecha ISO de la última copia en este dispositivo; no va dentro de la copia | `downloadBackup`, `applyRestore` | `App` |
 | `agentEnabled` | `'1'` si este navegador enseña la pestaña Printers; tampoco va en la copia | `agent.js` (`setAgentEnabled`, `consumeAgentOptIn`) | `App` al arrancar |
+| `cloudSync` | Con qué taller se sincroniza este navegador y la huella de cada presupuesto la última vez. No va en la copia | `src/cloud/useCloud.js` | el mismo |
+| `cloudInvite` | Una invitación abierta, hasta que la persona entra en su cuenta. No va en la copia | `consumeInvite` en `src/cloud/useCloud.js` | `useCloud` |
+| `layercents-session` | La sesión de Supabase | `src/cloud/live.js` | supabase-js |
 | `theme` | `'light'` o `'dark'`, la elección de tema de este dispositivo; si no existe, manda el sistema. Tampoco va en la copia | `theme.js` (`saveTheme`) | `index.html` (antes de pintar) y `App` |
 | `lang` | `'en'`, `'es'` o `'fr'`, el idioma de la interfaz de este dispositivo. Tampoco va en la copia | `i18n/index.js` (`saveLang`) | `i18n/Provider.jsx` |
 
