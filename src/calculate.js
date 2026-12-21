@@ -54,6 +54,8 @@ export function normalizeExtras(list) {
       spoolPrice: cleanNumber(f.spoolPrice),
       spoolWeight: cleanNumber(f.spoolWeight),
       grams: cleanNumber(f.grams),
+      // The spool of the inventory it comes from (spools.js), if one was picked.
+      ...(typeof f.spoolId === 'string' && f.spoolId ? { spoolId: f.spoolId.slice(0, 64) } : {}),
     }))
 }
 

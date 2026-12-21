@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AGENT_PROTOCOL, checkAgent, fetchJobs, fetchPrinters } from './agent.js'
+import { AGENT_CMD, AGENT_FILE, AGENT_PROTOCOL, checkAgent, fetchJobs, fetchPrinters } from './agent.js'
 import { MIN_PRINTS, describeEstimateError, summarize, summarizeByPrinter } from './jobStats.js'
 import { badgeText, detailLine, fmtMinutes, percent, tone } from './printerView.js'
 import { useI18n } from './i18n/context.js'
@@ -32,7 +32,7 @@ const RESULT_KEYS = {
 }
 
 /* One printer: name, connection, what it's doing and how far along. */
-function PrinterCard({ printer }) {
+export function PrinterCard({ printer }) {
   const { t } = useI18n()
   const { job } = printer
   const online = printer.connection === 'online'
@@ -78,7 +78,7 @@ function PrinterCard({ printer }) {
 const fmtRate = rate => (rate === null ? '—' : `${Math.round(rate * 100)} %`)
 
 /* What the job log says: four figures and the latest prints. */
-function PrintHistory({ jobs }) {
+export function PrintHistory({ jobs }) {
   const { t, tp, locale } = useI18n()
   const sum = summarize(jobs, { days: WINDOW_DAYS })
   const perPrinter = summarizeByPrinter(jobs, { days: WINDOW_DAYS })
@@ -273,8 +273,8 @@ export default function Printers({ onTurnOff }) {
                 <ol className="agent-steps">
                   <li>{t('printers.empty.step1')}</li>
                   {/* The command is a slot: each language puts it where its sentence needs it. */}
-                  <li>{tr('printers.empty.step2', {}, { cmd: <code>npm run agent -- add</code> })}</li>
-                  <li>{tr('printers.empty.step3', {}, { cmd: <code>npm run agent</code> })}</li>
+                  <li>{tr('printers.empty.step2', {}, { cmd: <code>{AGENT_CMD} add</code> })}</li>
+                  <li>{tr('printers.empty.step3', {}, { cmd: <code>{AGENT_CMD}</code> })}</li>
                 </ol>
                 <p className="muted">{t('printers.empty.brands')}</p>
               </>
@@ -305,7 +305,7 @@ export default function Printers({ onTurnOff }) {
             {status === 'checking' && <p className="muted">{t('printers.agent.checking')}</p>}
 
             {status === 'outdated' && (
-              <p>{tr('printers.agent.outdated', { found: String(info.protocol), needed: AGENT_PROTOCOL }, { cmd: <code>git pull</code> })}</p>
+              <p>{tr('printers.agent.outdated', { found: String(info.protocol), needed: AGENT_PROTOCOL }, { cmd: <a href={`/${AGENT_FILE}`} download>{AGENT_FILE}</a> })}</p>
             )}
 
             {status === 'wrong' && (
@@ -316,7 +316,8 @@ export default function Printers({ onTurnOff }) {
               <>
                 <p>{t('printers.agent.offline')}</p>
                 <ol className="agent-steps">
-                  <li>{tr('printers.agent.offline.step1', {}, { cmd: <code>npm run agent</code> })}</li>
+                  <li>{tr('printers.agent.offline.get', {}, { file: <a href={`/${AGENT_FILE}`} download>{AGENT_FILE}</a>, node: <a href="https://nodejs.org">Node.js</a> })}</li>
+                  <li>{tr('printers.agent.offline.step1', {}, { cmd: <code>{AGENT_CMD}</code> })}</li>
                   <li>{t('printers.agent.offline.step2')}</li>
                 </ol>
                 <p className="muted">{t('printers.agent.offline.hint')}</p>

@@ -23,10 +23,11 @@ import { NO_JOBS } from './jobs.js'
 // 3: GET /jobs added (the job log); a printer's job now carries `id`.
 // 4: brand "moonraker"; printer state "cancelled"; jobs may end "cancelled";
 //    the status has `printMessage`.
-export const PROTOCOL = 4
+// 5: brands prusalink, octoprint, creality, elegoo and flashforge.
+export const PROTOCOL = 5
 
 // The build of the agent, shown in /health and on the web app's screen.
-export const VERSION = '0.4.0'
+export const VERSION = '0.5.0'
 
 // The only web pages allowed to use the agent: the live site and the
 // local dev servers (npm run dev uses 5173, npm run preview uses 4173).

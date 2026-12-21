@@ -1,0 +1,171 @@
+/* ==================================================================
+   CRISTAL — el material de la interfaz (2026-12-21, DESIGN.md «Cristal»).
+
+   Va en su propio archivo, cargado después de index.css: aquí solo hay
+   material (fondo, canto, sombra, forma). La estructura sigue en index.css.
+   Si un día se quiere volver al estilo anterior, basta con quitar el import.
+
+   La regla que lo ordena todo: el cristal es para lo que FLOTA sobre el
+   contenido (navegación, barra del precio, hojas, controles). El contenido
+   (listas, cifras, tablas) va sobre una superficie quieta, porque se lee.
+   Nunca cristal encima de cristal: dos desenfoques juntos son barro.
+================================================================== */
+:root{
+  /* Lo que se ve a través. Opacidad elegida por contraste, no a ojo: el peor
+     caso es que pase por debajo algo del color contrario (docs en DESIGN.md). */
+  --cristal:rgba(34,34,38,.72);
+  --cristal-fuerte:rgba(30,30,34,.86);   /* con texto gris encima, o en el móvil */
+  --cristal-hoja:rgba(30,30,34,.9);
+  --grupo-hoja:rgba(255,255,255,.07);
+  --cristal-boton:rgba(255,255,255,.09);
+  --cristal-boton-hover:rgba(255,255,255,.15);
+  --pastilla:rgba(255,255,255,.13);      /* dónde estás */
+  --desenfoque:blur(24px) saturate(170%);
+  /* El canto: un cristal grueso coge luz arriba a la izquierda y la suelta,
+     más débil, abajo a la derecha. Son sombras interiores: no ocupan sitio y
+     siguen la curva de cada esquina. */
+  --canto:inset 1px 1px .5px -.5px rgba(255,255,255,.38),inset -1px -1px .5px -.5px rgba(255,255,255,.16),inset 0 0 0 .5px rgba(255,255,255,.09);
+  --flota:0 1px 2px rgba(0,0,0,.28),0 12px 36px rgba(0,0,0,.34);
+  --tenue-cristal:#B9B9BF;               /* el gris de las letras sobre cristal */
+  --panel-luz:rgba(36,36,40,.74);
+  --borde:rgba(255,255,255,.085);
+  --radio:20px;
+  --radio-campo:12px;
+  /* Sin algo detrás, un cristal no se nota. Dos luces muy bajas, quietas. */
+  --ambiente:
+    radial-gradient(60rem 44rem at 92% -8%,rgba(227,174,79,.13),transparent 65%),
+    radial-gradient(58rem 46rem at -6% 104%,rgba(122,146,190,.15),transparent 65%);
+}
+:root[data-theme="light"]{
+  --cristal:rgba(255,255,255,.62);
+  --cristal-fuerte:rgba(252,252,253,.9);
+  --cristal-hoja:rgba(246,246,248,.94);   /* el velo de detrás la ensucia de gris */
+  --grupo-hoja:#fff;
+  --cristal-boton:rgba(29,29,31,.065);
+  --cristal-boton-hover:rgba(29,29,31,.11);
+  --pastilla:rgba(255,255,255,.92);
+  --canto:inset 1px 1px .5px -.5px #fff,inset -1px -1px .5px -.5px rgba(255,255,255,.9),inset 0 0 0 .5px rgba(29,29,31,.10);
+  --flota:0 1px 2px rgba(29,29,31,.06),0 12px 32px rgba(29,29,31,.11);
+  --tenue-cristal:#55555A;
+  --panel-luz:rgba(255,255,255,.86);
+  --tenue:#5C5C61;   /* un punto más oscuro que antes: el fondo ya no es liso */
+  --borde:rgba(29,29,31,.10);
+  --ambiente:
+    radial-gradient(60rem 44rem at 92% -8%,rgba(227,174,79,.2),transparent 65%),
+    radial-gradient(58rem 46rem at -6% 104%,rgba(122,146,190,.2),transparent 65%);
+}
+
+/* La luz de fondo, en una capa fija. No es `background-attachment:fixed`:
+   Safari en el iPhone lo ignora, y en el resto obliga a repintar al deslizar. */
+/* El color plano lo pone <html>; el del <body> taparía esta capa, que va
+   detrás de todo. `html body` porque index.html lo pinta antes de cargar. */
+html[data-theme] body,html body{background:none}
+body::before{
+  content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--ambiente);
+}
+
+/* ------------------------- Lo que flota: cristal ------------------- */
+.tabs-glass,.mobile-total,.sheet{
+  background:var(--cristal-fuerte);
+  -webkit-backdrop-filter:var(--desenfoque);backdrop-filter:var(--desenfoque);
+  box-shadow:var(--canto),var(--flota);
+}
+.tab,.subnav-item,.mobile-total{color:var(--tenue-cristal)}
+.tab.active{background:var(--pastilla);box-shadow:var(--canto)}
+.tab .count{background:var(--cristal-boton)}
+
+/* Escritorio: la barra lateral es una lámina suelta, separada de los bordes. */
+@media(min-width:861px){
+  :root{--rail-w:256px}
+  .topbar{
+    top:12px;bottom:12px;left:12px;width:calc(var(--rail-w) - 24px);
+    border:0;border-radius:26px;scrollbar-width:none;
+    background:var(--cristal);
+    -webkit-backdrop-filter:var(--desenfoque);backdrop-filter:var(--desenfoque);
+    box-shadow:var(--canto),var(--flota);
+  }
+  .tabs-glass{display:contents}
+  /* Esquinas concéntricas: radio de dentro = radio de fuera − separación (26 − 12). */
+  .tab,.tab.active,.theme-btn,.currency{border-radius:14px}
+  .tab.active{background:var(--pastilla)}
+}
+@media(min-width:861px) and (max-width:1139px){:root{--rail-w:100px}}
+
+/* Tableta y móvil: la marca se va al deslizar y las pestañas se quedan
+   arriba, en una cápsula, con el contenido pasando por debajo. */
+@media(max-width:860px){
+  .topbar{display:contents}
+  .brand{position:absolute;top:14px;left:18px}
+  .topbar-end{position:absolute;top:10px;right:14px}
+  .tabs-glass{
+    position:sticky;top:8px;z-index:6;width:fit-content;max-width:calc(100% - 20px);
+    margin:58px auto 0;padding:4px;border-radius:999px;overflow:hidden;
+  }
+  .tabs{margin:0;gap:0;overflow-x:auto;scrollbar-width:none;border-radius:999px}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:none;min-height:40px;padding:0 15px;border-radius:999px}
+  [id^="sec-"]{scroll-margin-top:72px}
+
+  /* El precio, en una cápsula sobre el borde de abajo. */
+  .mobile-total{
+    left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));
+    padding:9px 10px 9px 22px;border:0;border-radius:28px;
+  }
+  .mobile-total .controls{min-height:44px}
+  .mobile-total.away{transform:translateY(calc(110% + 24px))}
+}
+
+/* Hojas: más opacas que una barra, porque dentro se lee y se escribe. */
+.sheet{border-radius:28px;padding:24px;background:var(--cristal-hoja)}
+.sheet-group{border-radius:18px;background:var(--grupo-hoja)}
+.sheet::backdrop{background:rgba(0,0,0,.3);-webkit-backdrop-filter:none;backdrop-filter:none}
+@media(prefers-reduced-motion:no-preference){
+  /* Nace un poco más pequeña y se asienta. @starting-style es lo que permite
+     animar algo que acaba de aparecer; donde no existe, sale sin animación. */
+  .sheet[open]{transition:opacity .22s ease,transform .38s cubic-bezier(.2,1.15,.35,1)}
+  @starting-style{.sheet[open]{opacity:0;transform:scale(.94)}}
+}
+
+/* ------------------------- Controles ------------------------------- */
+/* Cápsulas. Son translúcidas pero SIN desenfoque: van sobre un panel liso,
+   donde no hay nada que desenfocar, y cada backdrop-filter cuesta un
+   repintado por fotograma al deslizar. */
+.controls{border-radius:999px;padding-inline:17px;background:var(--cristal-boton);box-shadow:var(--canto)}
+.controls:hover:not(:disabled){background:var(--cristal-boton-hover)}
+.controls:active:not(:disabled){transform:scale(.96)}
+.controls{transition:background-color .15s ease,transform .3s cubic-bezier(.2,1.6,.4,1)}
+.theme-btn,.currency{background:var(--cristal-boton);border-color:transparent;box-shadow:var(--canto)}
+.theme-btn:hover{border-color:transparent;background:var(--cristal-boton-hover)}
+.theme-btn,.currency{border-radius:999px}
+/* «+ Añadir…» es una fila de la lista, no un botón con cuerpo. */
+.extra-add .controls{border-radius:var(--radio-campo);box-shadow:none}
+/* El botón principal es oro macizo: es el único que no deja ver a través. */
+.controls.primary,.save-bar button[type="submit"]{
+  box-shadow:inset 1px 1px .5px -.5px rgba(255,255,255,.75),inset -1px -1px .5px -.5px rgba(255,255,255,.35);
+}
+.controls.primary:disabled{box-shadow:none}
+.segmented{border-radius:999px;padding:4px;background:var(--cristal-boton)}
+.segmented button{border-radius:999px}
+.segmented button.on{background:var(--pastilla);box-shadow:var(--canto),0 1px 4px rgba(0,0,0,.16)}
+
+/* ------------------------- El contenido ---------------------------- */
+/* Un panel deja pasar la luz del fondo, pero no lleva desenfoque ni sombra:
+   detrás solo está esa luz, que ya es suave. */
+.panel,.form-col .panel > .body,.quote-editor .form-grid{background:var(--panel-luz)}
+.form-col .panel,.quote-editor .panel{background:none}
+
+/* ------------------------- Quien no quiere cristal ----------------- */
+/* Lo pide el sistema («reducir transparencia»), o el navegador no sabe
+   desenfocar: entonces superficies macizas. Transparente sin desenfoque es
+   lo peor de los dos mundos: letras sobre letras. */
+@media(prefers-reduced-transparency:reduce){
+  :root,:root[data-theme]{--cristal:var(--panel);--cristal-fuerte:var(--panel);--cristal-hoja:var(--fondo);--grupo-hoja:var(--panel);--panel-luz:var(--panel);--desenfoque:none;--ambiente:none}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root,:root[data-theme]{--cristal:var(--panel);--cristal-fuerte:var(--panel);--cristal-hoja:var(--fondo);--grupo-hoja:var(--panel)}
+}
+@media(prefers-contrast:more){
+  :root,:root[data-theme]{--cristal:var(--panel);--cristal-fuerte:var(--panel);--cristal-hoja:var(--fondo);--grupo-hoja:var(--panel);--panel-luz:var(--panel);--borde:var(--borde-fuerte);--tenue:var(--texto);--tenue-cristal:var(--texto);--ambiente:none}
+}
+@media print{body::before{display:none}}

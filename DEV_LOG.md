@@ -2,6 +2,89 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-21, Correos automáticos a los usuarios, y arreglo del webhook de Polar
+- Archivo y sitio: supabase/functions/notify/, supabase/functions/_shared/mails.js y su test, supabase/functions/_shared/http.ts, supabase/functions/polar-webhook/index.ts, docs/ENCENDER-LA-NUBE.md.
+- Qué cambió: cuando un cliente contesta un presupuesto, a quien lo hizo le llega un correo. Tres días antes de acabar la prueba, otro que dice que no se cobra nada. Además se arregla un fallo que ya estaba: `polar-webhook` importaba `Deno` de http.ts, donde es solo un tipo, y al empaquetarla no compilaba. Los pagos no habrían llegado.
+- Por qué:
+  - **Solo a quien ya usa layercents.** El correo publicitario a empresas que no lo han pedido está prohibido en España (LSSI, artículo 21), también si son empresas y aunque publiquen su dirección.
+  - **`justAnswered` mira el cambio y no el estado:** se envía al pasar de «enviado» a «contestado». Si la fila se vuelve a guardar no sale otro.
+  - **La prueba se avisa con una ventana de 24 horas** (empezó hace entre 11 y 12 días) y no con una columna «ya avisado»: corriendo una vez al día, cada prueba cae dentro una sola vez. Hay un test. A cambio, si la tarea falla un día, los de ese día se quedan sin aviso.
+  - **El candado es un secreto en la cabecera,** comparado en tiempo constante; sin secreto puesto, lo rechaza todo.
+- Concepto nuevo: `declare const` en TypeScript. Dice «esto existe, no lo compruebes», pero no crea nada: al quitar los tipos, desaparece. Por eso no se puede exportar.
+- De la carrera: Sistemas distribuidos: un evento puede repetirse, y el efecto tiene que ser uno. Seguridad: comparación en tiempo constante e inyección de cabeceras (se quitan los saltos de línea de lo que escribe el cliente).
+- Cómo probarlo: `npm test`. De verdad, el apartado 2 de docs/ENCENDER-LA-NUBE.md.
+
+### 2026-12-21, Inventario de filamento
+- Archivo y sitio: src/spools.js, src/spoolsStore.js, src/useSpools.js, src/Inventory.jsx (nuevos); src/orders.js (`filaments` en las líneas), src/calculate.js (`normalizeExtras`), src/backup.js, src/route.js, src/App.jsx (`SpoolPicker`, aviso de falta y pestaña), i18n.
+- Qué cambió: pestaña Inventario con tus bobinas. En la calculadora eliges la bobina, se rellenan su precio y su peso, y avisa si no llega para el pedido. Los pedidos reservan los gramos y los descuentan al pasar a «Listo». Pesar la bobina corrige lo que queda.
+- Por qué:
+  - **Conciliar en vez de reaccionar.** Escribir un descuento al ver el cambio a «Listo» obliga a pensar cada camino: volver atrás, cancelar, editar la línea, restaurar una copia. `reconcile` compara lo que debería haberse gastado con lo que consta y apunta la diferencia. Repetirlo no hace nada.
+  - **Lo que queda no se guarda, se suma.** Un campo `remaining` podría contradecir a los movimientos.
+  - **Los pedidos cargando no son «cero pedidos»:** hasta que llegan, el inventario recibe `null` y no toca nada.
+  - **Quitar la bobina borra la clave, no la pone a `null`:** la copia de seguridad descarta los `null`, y al fusionar tomaría el mismo presupuesto por dos distintos.
+  - **Con la nube encendida la pestaña no sale**, porque la base de datos aún no guarda qué bobina usa cada línea. Mejor que no esté a que esté mal.
+- Concepto nuevo: conciliación (*reconciliation*). Se describe el estado deseado y se calcula qué falta para llegar a él, en vez de encadenar cambios. Es como funciona React con el DOM: `falta = deseado − actual`.
+- De la carrera: Bases de datos: no guardar datos derivados. Sistemas distribuidos: operaciones idempotentes. Ingeniería del Software: funciones puras y adaptador.
+- Cómo probarlo: en Inventario, crea una bobina de 300 g. En la calculadora elígela y pon 7 unidades de 45 g: avisa de que no llega. Pon 4, guarda, crea el pedido y pásalo a «Listo»: quedan 104 g. Vuelve a «Imprimiendo»: 300 g otra vez.
+
+### 2026-12-21, La interfaz, en cristal
+- Archivo y sitio: src/glass.css (nuevo), src/main.jsx (lo importa después de index.css), src/App.jsx (el `<nav>` va dentro de `.tabs-glass`), src/index.css (`.columns` en una columna), DESIGN.md, CLAUDE.md.
+- Qué cambió: la barra lateral flota separada de los bordes; en el móvil las pestañas son una cápsula que se queda arriba y el precio otra abajo; botones y selectores son cápsulas con canto de luz; las hojas nacen con un pequeño rebote. De paso se arregla un fallo que ya estaba: en una tableta cada panel de la calculadora salía de un ancho distinto.
+- Por qué:
+  - **Archivo aparte:** index.css dice dónde va cada cosa y glass.css de qué está hecha. Se puede quitar con una línea y las estructuras no se mezclan.
+  - **El contenido no es de cristal.** Un precio se lee mejor sobre algo quieto, y cada `backdrop-filter` obliga a volver a desenfocar en cada fotograma al deslizar: son tres superficies, no treinta.
+  - **El cristal de las pestañas está en un envoltorio** porque el `nav` lleva una máscara para el fundido de los lados, y una máscara borra también el fondo del elemento.
+  - **La luz de fondo es una capa fija y no `background-attachment:fixed`,** que Safari ignora en el iPhone.
+  - **Descartada la refracción de verdad** (doblar lo que hay detrás con un filtro SVG): solo funciona en Chrome, y tus clientes usarán el iPhone.
+  - **Opacidades por contraste:** se calculó el peor caso, con el botón de oro o con texto negro pasando por debajo.
+- Concepto nuevo: `backdrop-filter`. `filter` cambia el propio elemento; `backdrop-filter` cambia lo que se ve a través de él, así que solo se nota si su fondo es algo transparente: `background: rgba(30,30,34,.86); backdrop-filter: blur(24px)`.
+- De la carrera: Informática gráfica: composición alfa (`resultado = a × capa + (1 − a) × fondo`), que es justo lo que se usó para calcular el contraste.
+- Cómo probarlo: `npm run build && npm run preview`, en claro y oscuro. En el móvil, desliza la calculadora: las pestañas se quedan arriba y el contenido pasa desenfocado por debajo. En los ajustes del iPhone, Accesibilidad > Reducir transparencia: las barras pasan a ser macizas. El desenfoque hay que mirarlo en un móvil de verdad: el navegador de pruebas de aquí no lo dibuja bien a doble resolución.
+
+### 2026-12-21, Cinco marcas de impresora más, agente descargable y subida a la nube
+- Archivo y sitio: agent/drivers/ (common.js, prusalink.js, octoprint.js, creality.js, elegoo.js, flashforge.js), agent/cloud.js, agent/setup.js (menú y `addSimple`), agent/config.js (`BRAND_CHECKS`), agent/server.js, scripts/build-agent.js, vite.config.js (`cloudJson`), src/Printers.jsx, src/App.jsx (pie de página), i18n.
+- Qué cambió: el agente habla con Prusa, Creality sin root, Elegoo, Flashforge y OctoPrint, además de Bambu y Klipper. `link` lo une a una cuenta para ver las impresoras desde fuera. En la web se descarga como un solo archivo. En el pie hay un enlace «Conectar mis impresoras», que antes solo existía si sabías escribir `?agent`.
+- Por qué:
+  - **Una base común (common.js) con dos bucles, preguntar y escuchar.** Cada marca aporta dos funciones: leer y traducir. Bambu y Moonraker conservan el suyo porque hacen más (fusión parcial, historial) y ya están probados; reescribirlos era arriesgar lo que funciona en la P1S.
+  - **Digest de Prusa hecho a mano** (30 líneas con `node:crypto`), porque `fetch` no lo trae y una dependencia para eso no compensa. Algunos firmwares no mandan `qop` y usan la fórmula corta; están las dos, comprobadas con el ejemplo del RFC.
+  - **WebSocket con el que trae Node**, sin dependencia. Si no llega nada en 20 s se corta y se reconecta: una impresora desenchufada no se despide.
+  - **Flashforge por el 8899 y sin pedir el control (`M601`)**: abre, hace tres preguntas y cuelga, porque admite pocas conexiones y su aplicación necesita una.
+  - **El código de error de Creality no basta para decir «fallida»**: el firmware no lo borra al empezar otra pieza. Solo cuenta si además está parada.
+  - **Subir solo si cambia algo**, y la temperatura cuenta de 5 en 5 grados; si no, cada décima sería una escritura en la base de datos. Un trabajo se reenvía hasta que llega.
+  - **La dirección de la nube se lee de `/cloud.json`**, que solo existe con la nube encendida: así el agente descargado no lleva la clave dentro y cambiarla no obliga a descargarlo otra vez.
+- Concepto nuevo: reto y respuesta (Digest). El servidor manda un número al azar (`nonce`) y el cliente contesta `MD5(MD5(usuario:realm:contraseña):nonce:MD5(método:ruta))`. La contraseña nunca viaja, y una respuesta copiada no sirve con otro `nonce`.
+- De la carrera: Redes: HTTP, WebSocket y TCP a pelo, con sus tiempos de espera y reconexión con espera exponencial. Ingeniería del Software: patrón adaptador (cada driver traduce a un estado común). Seguridad: Digest, y un token por ordenador que solo sirve para subir estado.
+- Cómo probarlo: `npm test`. Con tu P1S: `npm run agent -- list` y `npm run agent` como siempre; tiene que verse igual que antes. Con otra marca, `npm run agent -- add` y la lista de docs/IMPRESORAS.md. La subida a la nube se probó entera contra la base de datos en local (añadir, vincular, imprimir y verla en la flota); falta con Supabase de verdad.
+
+### 2026-12-21, La nube en la web: taller, sincronización, equipo, presupuestos con enlace y cobro
+- Archivo y sitio: src/cloud/ (api.js, live.js, sync.js, ordersCloud.js, useCloud.js, links.js, mockApi.js), src/Workspace.jsx, src/CloudFleet.jsx, src/OperatorQueue.jsx, src/ShareQuote.jsx, src/SharedQuote.jsx, src/QuoteLinks.jsx, src/QuoteSheet.jsx (la hoja, sacada de CustomerQuote.jsx), src/Account.jsx, src/Plans.jsx, src/App.jsx, src/main.jsx, supabase/functions/, docs/ENCENDER-LA-NUBE.md, docs/legal/.
+- Qué cambió: todo lo del plan Taller tiene pantalla. Está apagado en producción hasta poner `VITE_CLOUD=on`. Se puede ver entero sin backend con `?cloud=mock` (y `&role=operator`).
+- Por qué:
+  - **Interruptor aparte de las claves.** `.env.local` ya tiene la URL y la anon key, así que sin `VITE_CLOUD` el próximo `npm run deploy` habría encendido la nube sin querer.
+  - **Sincronizar con una fusión a tres bandas** (src/cloud/sync.js), como git: además de «aquí» y «allí» se recuerda cómo estaba cada presupuesto la última vez. Sin esa base, «está allí y no aquí» puede ser «nuevo allí» o «borrado aquí». Descartado: que gane siempre la fecha más nueva, porque los relojes de dos dispositivos no coinciden y los borrados no tienen fecha.
+  - **Los pedidos no se editan sin conexión.** Se ven (hay copia local), pero dos personas editando un pedido a la vez sin red habría que juntarlas a mano, y es dinero.
+  - **Activar sin conexión falla a propósito.** La primera versión daba los pedidos por subidos si no podía mirar; el siguiente arranque los habría borrado del dispositivo. Hay un test.
+  - **Los enlaces llevan el secreto detrás de `#`:** esa parte de la dirección no se envía al servidor, así que no queda en ningún registro.
+  - **supabase-js se carga solo si hace falta** (sesión, enlace o pantalla de Cuenta): quien usa la calculadora no lo descarga.
+  - **Firma del webhook de Polar:** cambió el 2026-09-08. Los secretos nuevos se decodifican en base64 y los viejos se usan tal cual; se prueban los dos.
+- Concepto nuevo: HMAC. Es una huella de un mensaje hecha con una clave que solo conocen los dos lados: `HMAC(clave, mensaje)`. Quien no tiene la clave no puede calcularla, así que si coincide, el aviso es de Polar y nadie lo ha tocado. La comparación recorre todas las letras aunque la primera falle, para no dar pistas por el tiempo que tarda.
+- De la carrera: Sistemas distribuidos: réplicas que divergen y se reconcilian; idempotencia (el mismo webhook dos veces deja lo mismo). Seguridad: HMAC, PKCE y mínimo privilegio. Bases de datos: borrado lógico (tombstone).
+- Cómo probarlo: `npm test`. Con `npm run build && npm run preview`: `/es/?cloud=mock&view=account`, entra con cualquier correo y mira Cuenta, Impresoras, Planes e Historial. `/es/?cloud=mock#quote=demo` es lo que ve el cliente. Lo de verdad, con docs/ENCENDER-LA-NUBE.md.
+
+### 2026-12-21, La base de datos entera: taller, plan, pedidos, personas, flota y presupuestos online
+- Archivo y sitio: supabase/migrations/ (siete archivos), supabase/tests/cloud.test.sql (nuevo), supabase/reference/ (el esquema antiguo, movido), docs/NUBE.md, docs/MAPA.md.
+- Qué cambió: las dos primeras migraciones son las que escribió Julen en su rama `feature/supabase-orders`, reconstruidas aquí porque esa rama no estaba en GitHub, con comentarios por línea y algún `check` de longitud más. Las otras cinco son nuevas. Pasan los 95 tests del taller, los 90 de pedidos y 76 nuevos.
+- Por qué:
+  - **Claves foráneas compuestas** `(workspace_id, order_id)`: garantizan que una línea y su pedido son del mismo taller. La política lo comprueba también, para dar un `42501` y no un `23503`. Descartado: solo la política, porque un fallo en ella dejaría datos mezclados.
+  - **El plan con políticas `as restrictive`:** se suman con AND a las que ya había, así que cobrar no obligó a tocar ninguna. Sin plan se lee, se exporta y se borra, no se escribe.
+  - **Prueba de 14 días por persona y no por taller:** si no, crear otro taller daría otra prueba.
+  - **El agente entra por funciones SQL y no por Edge Functions:** misma seguridad, pero se prueban en la misma transacción que lo demás y no hay nada más que desplegar. `agent_push` copia solo los campos que conoce, así que una IP enviada por error no se guarda (hay un test).
+  - **`event_at` en `subscriptions`:** los webhooks pueden llegar repetidos y desordenados. Un aviso viejo no pisa a uno nuevo.
+  - **Pruebas de las pruebas:** 20 mutaciones (quitar un permiso, saltarse una comprobación…), las 20 detectadas.
+- Concepto nuevo: política restrictiva. Las políticas normales son permisivas: basta con que una diga sí (OR). Con `create policy x on t as restrictive …` esa condición se exige además de las otras (AND). Ejemplo: «soy del taller» OR «soy el dueño», AND «el taller ha pagado».
+- De la carrera: Bases de datos: claves foráneas compuestas, atomicidad (`save_order`), bloqueos con `select … for update`, relación uno a uno (`order_finance`). Concurrencia: `next_order_number` en una sentencia evita la condición de carrera. Seguridad: mínimo privilegio y guardar huellas en vez de secretos.
+- Cómo probarlo: `supabase db reset && npm run test:db`. Los tres archivos de tests tienen que salir en verde y la carrera tiene que decir «40 números distintos».
+
 ### 2026-11-25, Veredicto «¿merece la pena?» por hora de impresora
 - Archivo y sitio: src/calculate.js (`calculate` devuelve `minPerHour`, `minPrice` y `worth`; función nueva `worthIt`); src/App.jsx (campo `minProfitPerHour` en la sección «plataforma» de `SECTIONS`, que ya es «Your setup», y el párrafo `hero-verdict` justo debajo de `hero-rows`); src/index.css (`.hero-verdict`); src/i18n/en.js, es.js y fr.js (`field.minProfitPerHour.*` y `hero.verdict*`); src/calculate.test.js (6 tests nuevos).
 - Qué cambió: un campo nuevo en «Your setup», «Beneficio mínimo por hora de impresora» (3 € por defecto), y bajo las filas del precio recomendado una frase sobre TU precio: «Supera tu mínimo de 3,00 € la hora», «Por debajo de tu mínimo… Con al menos 17,08 € lo alcanzas» o, en rojo, «A este precio pierdes dinero». No cambia ningún precio ni ninguna fórmula existente.

@@ -1366,7 +1366,9 @@ html{-webkit-tap-highlight-color:transparent}
    `order`. El orden del DOM (y del teclado) no cambia: los campos siguen
    yendo antes que el resultado al tabular. */
 @media(max-width:860px){
-  .columns{display:flex;flex-direction:column;gap:20px}
+  /* stretch: con el `start` de la rejilla, cada panel medía lo que su texto
+     y en una tableta salían todos de un ancho distinto. */
+  .columns{display:flex;flex-direction:column;align-items:stretch;gap:20px}
   .form-col,.result{display:contents}
   .form-col > *{order:4;margin-bottom:0}
   .form-col .panel,.form-col .dropzone{margin-bottom:0}
@@ -1557,3 +1559,56 @@ html{-webkit-tap-highlight-color:transparent}
 .report-two.one{grid-template-columns:1fr}
 .report .bar-row{grid-template-columns:minmax(72px,120px) 1fr auto}
 .report .bar-track,.report .bar-fill{height:10px;border-radius:5px}
+
+/* ---------------------------- Nube y taller ------------------------ */
+/* Filas de la lista agrupada con acciones a la derecha. En el movil las
+   acciones bajan a su propia linea en vez de aplastar el nombre. */
+.cloud-list{list-style:none}
+.cloud-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;min-height:48px;padding:8px 16px;font-size:.95rem}
+.cloud-list > li + li{border-top:1px solid var(--borde)}
+.cloud-main{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:1px;font-weight:500;overflow-wrap:anywhere}
+.cloud-main .muted,.cloud-note{font-size:.84rem;font-weight:400}
+.cloud-row > .muted{font-size:.88rem}
+.cloud-form{display:flex;flex-wrap:wrap;gap:8px;padding:12px 16px;border-top:1px solid var(--borde)}
+.cloud-form .text-input{flex:1 1 200px}
+.cloud-stack{flex-direction:column}
+.cloud-hint{padding:0 16px 14px;font-size:.84rem;color:var(--tenue)}
+.cloud-notice{margin-top:14px;font-weight:500}
+.copy-link{display:flex;gap:8px;padding:0}
+.copy-link .text-input{flex:1 1 auto;min-width:0;font-size:.84rem}
+.cloud-list .copy-link{padding:0 16px 12px}
+.share-sheet p{margin-top:12px;font-size:.93rem}
+.share-sheet .copy-link{margin-top:12px}
+.link-state{display:inline-flex;align-items:center;gap:6px;font-size:.84rem;color:var(--tenue)}
+.link-state::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.7}
+.link-state.accepted{color:var(--texto);font-weight:600}
+.link-state.accepted::before{background:var(--oro);opacity:1}
+.link-state.declined{color:var(--rojo)}
+.links-panel{margin:16px 0}
+.queue-qty{min-width:3ch;text-align:right;font-size:1.05rem;font-weight:600;font-variant-numeric:tabular-nums}
+.queue-state{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:6px 16px;border-top:1px solid var(--borde)}
+.plans-buttons{display:flex;flex-wrap:wrap;gap:8px}
+/* La pagina que ve el cliente del taller */
+.shared{max-width:820px;margin:0 auto;padding:28px 16px 64px}
+.shared-message{min-height:70vh;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center}
+.shared-answer{max-width:460px;margin:28px auto 0;display:grid;gap:10px}
+.shared-answer form{display:grid;gap:8px}
+.shared-answer h2{font-size:1.25rem;font-weight:650;letter-spacing:-.02em}
+.shared-answer label{margin-top:4px;font-size:.86rem;color:var(--tenue)}
+.shared-actions{display:flex;gap:8px;margin-top:8px}
+.shared-actions .controls{flex:1;min-height:44px}
+.shared-print{justify-self:center;margin-top:8px}
+@media print{.shared{max-width:none;padding:0}}
+.shared-answer .text-input{background:var(--panel);border:1px solid var(--borde);padding:11px 12px}
+
+/* Inventario (2026-12-21): las filas de Pedidos con el color del filamento delante. */
+.inv-group{margin-top:22px}
+.inv-group .order-list{margin-top:0}
+.spool-row{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"dot main side";align-items:center}
+.spool-dot{display:inline-block;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--borde-fuerte)}
+.sheet h2 .spool-dot{vertical-align:-3px;margin-right:4px}
+.spool-moves{list-style:none}
+.sheet-row .loss{color:var(--rojo)}
+.sheet-row input.spool-color{width:44px;height:30px;padding:2px}
+.sheet-row input.spool-check{width:20px;height:20px;accent-color:var(--oro)}
+.spool-lack{padding:10px 0;font-size:.88rem;line-height:1.5;color:var(--rojo);text-wrap:pretty}

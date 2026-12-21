@@ -81,10 +81,15 @@ Es una SPA (single-page application) de React 19 compilada con Vite 8, sin backe
 | `src/theme.js` | Tema claro u oscuro: lee la elección guardada o la del sistema, la pone en `<html data-theme>` y en el color de la barra del navegador. |
 | `src/logoGeometry.js` | Las coordenadas de las capas del logo, como datos. Las leen el logo y la gráfica de costes, para que no se descuadren. |
 | `src/index.css` | Todos los estilos. Arriba los tokens (`--fondo`, `--oro`…) en `:root`; luego una sección por pantalla, con comentarios en español. `@media print` decide qué sale en los PDF. |
+| `src/glass.css` | El material de la interfaz: cristal, cantos, cápsulas y luz de fondo. Va después de `index.css` y solo cambia materia, no estructura. |
 | `public/` | Se copia tal cual a la web: `CNAME` (el dominio para GitHub Pages: no se borra), iconos e imagen para compartir, y para los buscadores `robots.txt`. El `sitemap.xml` ya no está aquí: lo genera `scripts/prerender.js` en cada build. |
 | `scripts/prerender.js` | Tras `vite build`, escribe una página HTML por idioma (`dist/es/`, `dist/fr/`) con `hreflang` y el sitemap. Sin dependencias; falla si un patrón de `index.html` deja de coincidir. Tests en `scripts/prerender.test.js`. |
 | `screenshots/` | Capturas del README. |
-| `agent/server.js` | Arranque del agente local. `npm run agent`: lee las impresoras, se conecta a ellas y abre el puerto 31415 solo en `127.0.0.1`. `npm run agent -- add / list / remove / probe-ftps`: pasa a `setup.js`. |
+| `src/spools.js` | Inventario de filamento: validación, lo que queda (`remaining`), lo comprometido, `runsOutBefore`, `reconcile` (movimientos que faltan para cuadrar con los pedidos) y pesar. Funciones puras; tests en `spools.test.js`. |
+| `src/spoolsStore.js` | Adaptador local de las bobinas. Claves `spools`, `spoolMovements` y `spoolCounter`, todas en la copia de seguridad. |
+| `src/useSpools.js` | El inventario en pantalla; cuando cambian los pedidos, llama a `reconcile`. |
+| `src/Inventory.jsx` | La pestaña Inventario (`?view=inventory&spool=<id>`): lista por material, ficha con «Pesar» y formulario. |
+| `agent/server.js` | Arranque del agente local. `npm run agent`: lee las impresoras, se conecta a ellas y abre el puerto 31415 solo en `127.0.0.1`. `npm run agent -- add / list / remove / link / unlink / probe-ftps`: pasa a `setup.js`. |
 | `agent/setup.js` | Comandos de terminal para añadir, listar y quitar impresoras. `add` pide IP, número de serie y código de acceso, los prueba (`probeBambu`) y los guarda. |
 | `agent/config.js` | Lee y guarda la lista de impresoras en `~/.layercents/printers.json` (fuera del proyecto, permisos 600) y valida cada campo al cargarla. |
 | `agent/printers.js` | Un driver por impresora según su marca; `list()` devuelve el estado común de todas y cada cambio de estado se pasa al registro de trabajos. |
@@ -92,14 +97,35 @@ Es una SPA (single-page application) de React 19 compilada con Vite 8, sin backe
 | `agent/demo.js` | `npm run agent -- demo`: el agente real con dos impresoras simuladas (una Bambu, una Klipper), una carpeta temporal que se borra al salir, tres semanas de trabajos de ejemplo y un reloj acelerado para el registro. Para ver Impresoras, el historial y «Usar datos reales» sin tener impresora. Tests en `demo.test.js`. |
 | `agent/fakeMoonraker.js` | Una impresora Klipper de mentira para los tests: un servidor HTTP de verdad con los datos que fija cada test. |
 | `agent/jobs.js` | Registro de trabajos: una máquina de estados por impresora (empieza al imprimir, acaba en `finished`, `failed` o `unknown`) que se guarda en `~/.layercents/jobs.json`. Un tiempo calculado nunca se presenta como medido (`startedApprox`). Para Bambu el registro se construye mirando cambios de estado (`observe`); para Moonraker se copia su historial (`importHistory`). |
+| `agent/drivers/common.js` | Lo que comparten los drivers nuevos: el bucle que pregunta (`createPollingDriver`), el que escucha un WebSocket (`createSocketDriver`), las esperas crecientes, el estado común (`commonStatus`) y la prueba al añadir (`probeDriver`). |
+| `agent/drivers/prusalink.js`, `octoprint.js`, `creality.js`, `elegoo.js`, `flashforge.js` | Un archivo por marca con solo lo suyo: cómo se pregunta y cómo se traduce la respuesta. Solo lectura. Tests en `agent/brands.test.js`. |
+| `agent/cloud.js` | La nube, solo si se vincula: `link` (código como el de una tele), `unlink`, y `createUploader`, que sube los cambios (máximo uno cada 5 s, latido cada minuto) y reenvía los trabajos que no llegaron. El token vive en `~/.layercents/cloud.json` (600). Tests en `cloud.test.js`, incluido que no sale ninguna IP, serie ni clave. |
+| `scripts/build-agent.js` | Junta el agente en `dist/layercents-agent.mjs`, un solo archivo para descargar. `vite.config.js` escribe además `/cloud.json` (URL y anon key, públicas) si la nube está encendida: de ahí las lee `link`. |
 | `agent/drivers/bambu.js` | Driver de Bambu Lab: TLS con la huella del certificado fijada, MQTT, `pushall`, fusión de las actualizaciones parciales, reconexión con esperas crecientes, y `printerStatus` (de mensaje de Bambu a estado común). |
 | `agent/mqtt.js` | Cliente MQTT 3.1.1 mínimo y sin dependencias: codificar y leer paquetes (`PacketReader`) y una sesión (`MqttSession`) con login, suscripción, publicación y keepalive. |
 | `agent/ftps.js` | Sonda de FTPS (`npm run agent -- probe-ftps <id>`): conecta al puerto 990 de una Bambu, comprueba la huella del certificado ANTES de enviar el código, inicia sesión y sale. Responde a una sola pregunta: ¿se pueden bajar los 3MF en modo normal? No lee ni escribe nada en la impresora. |
 | `agent/fakeBroker.js` | Una impresora de mentira para los tests: habla MQTT, graba lo que le mandan y contesta como una Bambu. |
 | `agent/handler.js` | Qué responde el agente a cada petición: seguridad (Host, Origin, CORS, preflight) y rutas: `/health` y `/printers` (solo lectura). `PROTOCOL` es la versión del contrato con la web. |
-| `supabase/migrations/20261028000000_init.sql` | Esquema de la base de datos en la nube (todavía sin conectar a la web): `quotes`, `business`, `agents`, `printers`, `printer_status`, `jobs`, `subscriptions`, `pairings`. Cada tabla con RLS y con los permisos de `anon` y `authenticated` quitados y devueltos uno a uno. Diseño en `docs/NUBE.md`. |
+| `supabase/migrations/20261105…_workspaces.sql` | El taller: `workspaces`, `memberships`, `invitations`, `is_member`, `has_role` y sus permisos y políticas. Cada línea comentada. |
+| `supabase/migrations/20261106…_quotes_business.sql` | `quotes`, `business`, los triggers `set_updated_at` y `set_created_by`, y `create_workspace`. |
+| `supabase/migrations/20261221000000_billing.sql` | El plan: `subscriptions` (la escribe el webhook de Polar), `trials` (14 días por persona), `has_plan`, y las políticas restrictivas que dejan el taller en solo lectura sin plan. |
+| `supabase/migrations/20261221010000_orders.sql` | Pedidos y clientes en 8 tablas (producción y finanzas), `next_order_number`, `save_order`, `set_order_status`. |
+| `supabase/migrations/20261221020000_members.sql` | Invitar, aceptar, quitar, cambiar rol, listar miembros, `delete_my_workspaces` y `seat_limit`. |
+| `supabase/migrations/20261221030000_fleet.sql` | Agentes vinculados, impresoras, estado y trabajos. El agente entra por `agent_pair_start`, `agent_pair_poll` y `agent_push`. |
+| `supabase/migrations/20261221040000_quote_links.sql` | Presupuestos online: `quote_links`, `open_quote`, `answer_quote`, `cancel_quote_link`. |
+| `supabase/tests/cloud.test.sql` | 76 tests del plan, las personas, la flota y los presupuestos online. |
+| `supabase/reference/` | El primer esquema (modelo `user_id`, 2026-10-28), solo como referencia. Supabase no lo aplica. |
 | `supabase/tests/workspaces.test.sql` | Tests pgTAP del modelo de taller: `workspaces`, `memberships`, `invitations`, `quotes`, `business`, `is_member`/`has_role` y `create_workspace`, con una persona por rol y otro taller aparte. Se ejecutan con `supabase test db` (Supabase ya trae pgTAP, los roles y `auth.users`). Fijan el contrato de `docs/TALLER.md`: la migración de Julen tiene que pasarlos.
 | `agent/*.test.js` | Tests del agente con `node:test` (`npm test`), sin dependencias: HTTP (`handler`), MQTT byte a byte (`mqtt`), driver de Bambu con TLS de verdad (`bambu`; se saltan sin openssl), configuración (`config`), registro de trabajos (`jobs`, con reloj falso), driver de Moonraker (`moonraker`, contra HTTP de verdad) y el comando `add` de punta a punta (`setup`). |
+| `src/cloud/live.js` | Enciende Supabase si la web se construyó con `VITE_CLOUD=on`. Entrar, salir y borrar la cuenta. |
+| `src/cloud/api.js` | Todo lo que las pantallas piden al servidor. `mockApi.js` es la versión de mentira (`?cloud=mock`). |
+| `src/cloud/sync.js`, `src/cloud/useCloud.js` | La fusión de presupuestos entre dispositivos, y los hooks que la ejecutan y dicen en qué taller estás. |
+| `src/cloud/ordersCloud.js` | Los pedidos en la nube, con el mismo contrato que `ordersStore.js`. |
+| `src/Workspace.jsx`, `src/CloudFleet.jsx`, `src/OperatorQueue.jsx` | El taller (plan, personas, ordenadores), la flota desde fuera y la cola del operario. |
+| `src/ShareQuote.jsx`, `src/SharedQuote.jsx`, `src/QuoteLinks.jsx`, `src/QuoteSheet.jsx` | Enviar un presupuesto con enlace, lo que ve el cliente, la lista de enviados, y la hoja que comparten. |
+| `supabase/functions/` | Lo que habla con otros servicios: `billing` y `polar-webhook` (cobro), `member-invite` (correo), `account-delete`. |
+| `supabase/functions/notify` | Correos automáticos a los usuarios: respuesta a un presupuesto y fin de la prueba. Los textos y a quién se envía, en `_shared/mails.js` (con tests). |
+| `docs/ENCENDER-LA-NUBE.md` | Los pasos para poner la nube y el cobro en marcha. |
 | `docs/MAPA.md` | Este archivo. |
 | `docs/INVENTARIO.md` | Inventario de filamento (todavía sin código): bobinas, movimientos, reservas derivadas de los pedidos, contrato del adaptador `spoolsStore`, esquema para Supabase, lo que necesitan las etiquetas y el plan de PRs. |
 | `docs/IMPRESORAS.md` | Investigación por marca (Bambu, Klipper/Moonraker, Prusa, Creality, Elegoo, Anycubic, Flashforge, OctoPrint): protocolo, puerto, credenciales, qué se puede leer, y el orden del plan. |
@@ -201,6 +227,9 @@ Todo se guarda en EUR. Al arrancar, `App` pide los tipos de cambio a `api.frankf
 | `orderCounter` | Entero: el último número de pedido dado; nunca baja | `ordersStore.nextOrderNumber`, `applyRestore` | `ordersStore.nextOrderNumber` |
 | `lastBackupAt` | Fecha ISO de la última copia en este dispositivo; no va dentro de la copia | `downloadBackup`, `applyRestore` | `App` |
 | `agentEnabled` | `'1'` si este navegador enseña la pestaña Printers; tampoco va en la copia | `agent.js` (`setAgentEnabled`, `consumeAgentOptIn`) | `App` al arrancar |
+| `cloudSync` | Con qué taller se sincroniza este navegador y la huella de cada presupuesto la última vez. No va en la copia | `src/cloud/useCloud.js` | el mismo |
+| `cloudInvite` | Una invitación abierta, hasta que la persona entra en su cuenta. No va en la copia | `consumeInvite` en `src/cloud/useCloud.js` | `useCloud` |
+| `layercents-session` | La sesión de Supabase | `src/cloud/live.js` | supabase-js |
 | `theme` | `'light'` o `'dark'`, la elección de tema de este dispositivo; si no existe, manda el sistema. Tampoco va en la copia | `theme.js` (`saveTheme`) | `index.html` (antes de pintar) y `App` |
 | `lang` | `'en'`, `'es'` o `'fr'`, el idioma de la interfaz de este dispositivo. Tampoco va en la copia | `i18n/index.js` (`saveLang`) | `i18n/Provider.jsx` |
 

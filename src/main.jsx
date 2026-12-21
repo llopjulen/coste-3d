@@ -7,19 +7,30 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/bricolage-grotesque/opsz.css'
 import './index.css'
+import './glass.css'
 import App from './App.jsx'
 import I18nProvider from './i18n/Provider.jsx'
 import { consumeAgentOptIn } from './agent.js'
+import SharedQuote from './SharedQuote.jsx'
+import { sharedToken } from './cloud/links.js'
+import { installLive } from './cloud/live.js'
+import { consumeInvite } from './cloud/useCloud.js'
 
 // Read and removed here, once per page load, before React starts. Inside a
 // component it would run twice in development (StrictMode calls state
 // initializers twice) and the second call would no longer see the ?agent.
 const agentOptIn = consumeAgentOptIn()
 
+// The cloud, only in builds that turn it on (cloud/live.js).
+installLive()
+consumeInvite()
+// A quote sent by a workshop opens alone, without the app around it.
+const quoteToken = sharedToken()
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <I18nProvider>
-      <App agentOptIn={agentOptIn} />
+      {quoteToken ? <SharedQuote token={quoteToken} /> : <App agentOptIn={agentOptIn} />}
     </I18nProvider>
   </StrictMode>,
 )

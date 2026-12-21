@@ -27,7 +27,7 @@
 // nothing to show, so they fall back to History.
 // 'account' is linkable too, but App only shows it when there is a backend
 // (cloudMode() !== 'off'); otherwise the link falls back to the calculator.
-export const LINKABLE = ['history', 'orders', 'calendar', 'plans', 'printers', 'account']
+export const LINKABLE = ['history', 'orders', 'calendar', 'inventory', 'plans', 'printers', 'account']
 export const TRANSIENT = ['report', 'quote']
 
 const isId = v => typeof v === 'string' && /^[\w-]{1,64}$/.test(v)
@@ -44,6 +44,8 @@ export function parseRoute(search) {
     if (isId(p.get('order'))) open = { kind: 'order', id: p.get('order') }
     else if (isId(p.get('customer'))) open = { kind: 'customer', id: p.get('customer') }
   }
+  // The address on a spool's label (its QR): docs/INVENTARIO.md.
+  if (view === 'inventory' && isId(p.get('spool'))) open = { kind: 'spool', id: p.get('spool') }
   return { view, open }
 }
 
@@ -51,9 +53,10 @@ export function parseRoute(search) {
    in `current`. Returns '' or '?…', ready for history.pushState. */
 export function buildSearch(current, { view, open = null }) {
   const p = new URLSearchParams(current)
-  for (const k of ['view', 'order', 'customer']) p.delete(k)
+  for (const k of ['view', 'order', 'customer', 'spool']) p.delete(k)
   if (view && view !== 'calculator') p.set('view', view)
   if (view === 'orders' && open && isId(open.id)) p.set(open.kind === 'customer' ? 'customer' : 'order', open.id)
+  if (view === 'inventory' && open?.kind === 'spool' && isId(open.id)) p.set('spool', open.id)
   const s = p.toString()
   return s ? `?${s}` : ''
 }
