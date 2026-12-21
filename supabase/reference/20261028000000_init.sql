@@ -1,7 +1,7 @@
 -- ====================================================================
 -- layercents: initial schema (accounts, sync, printer fleet, billing)
 --
--- Design and reasons: docs/NUBE.md. Tested by supabase/rls.test.js.
+-- Design and reasons: docs/NUBE.md..
 --
 -- Three rules this file follows everywhere:
 --
