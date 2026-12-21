@@ -7,11 +7,21 @@
 ================================================================== */
 import { createBambuDriver } from './drivers/bambu.js'
 import { createMoonrakerDriver } from './drivers/moonraker.js'
+import { createCrealityDriver } from './drivers/creality.js'
+import { createElegooDriver } from './drivers/elegoo.js'
+import { createFlashforgeDriver } from './drivers/flashforge.js'
+import { createOctoPrintDriver } from './drivers/octoprint.js'
+import { createPrusaLinkDriver } from './drivers/prusalink.js'
 import { NO_JOBS } from './jobs.js'
 
-const DRIVERS = {
+export const DRIVERS = {
   bambu: createBambuDriver,
   moonraker: createMoonrakerDriver,
+  prusalink: createPrusaLinkDriver,
+  octoprint: createOctoPrintDriver,
+  creality: createCrealityDriver,
+  elegoo: createElegooDriver,
+  flashforge: createFlashforgeDriver,
 }
 
 /* configured: the printers from config.js.

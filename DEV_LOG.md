@@ -2,6 +2,21 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-21, Cinco marcas de impresora más, agente descargable y subida a la nube
+- Archivo y sitio: agent/drivers/ (common.js, prusalink.js, octoprint.js, creality.js, elegoo.js, flashforge.js), agent/cloud.js, agent/setup.js (menú y `addSimple`), agent/config.js (`BRAND_CHECKS`), agent/server.js, scripts/build-agent.js, vite.config.js (`cloudJson`), src/Printers.jsx, src/App.jsx (pie de página), i18n.
+- Qué cambió: el agente habla con Prusa, Creality sin root, Elegoo, Flashforge y OctoPrint, además de Bambu y Klipper. `link` lo une a una cuenta para ver las impresoras desde fuera. En la web se descarga como un solo archivo. En el pie hay un enlace «Conectar mis impresoras», que antes solo existía si sabías escribir `?agent`.
+- Por qué:
+  - **Una base común (common.js) con dos bucles, preguntar y escuchar.** Cada marca aporta dos funciones: leer y traducir. Bambu y Moonraker conservan el suyo porque hacen más (fusión parcial, historial) y ya están probados; reescribirlos era arriesgar lo que funciona en la P1S.
+  - **Digest de Prusa hecho a mano** (30 líneas con `node:crypto`), porque `fetch` no lo trae y una dependencia para eso no compensa. Algunos firmwares no mandan `qop` y usan la fórmula corta; están las dos, comprobadas con el ejemplo del RFC.
+  - **WebSocket con el que trae Node**, sin dependencia. Si no llega nada en 20 s se corta y se reconecta: una impresora desenchufada no se despide.
+  - **Flashforge por el 8899 y sin pedir el control (`M601`)**: abre, hace tres preguntas y cuelga, porque admite pocas conexiones y su aplicación necesita una.
+  - **El código de error de Creality no basta para decir «fallida»**: el firmware no lo borra al empezar otra pieza. Solo cuenta si además está parada.
+  - **Subir solo si cambia algo**, y la temperatura cuenta de 5 en 5 grados; si no, cada décima sería una escritura en la base de datos. Un trabajo se reenvía hasta que llega.
+  - **La dirección de la nube se lee de `/cloud.json`**, que solo existe con la nube encendida: así el agente descargado no lleva la clave dentro y cambiarla no obliga a descargarlo otra vez.
+- Concepto nuevo: reto y respuesta (Digest). El servidor manda un número al azar (`nonce`) y el cliente contesta `MD5(MD5(usuario:realm:contraseña):nonce:MD5(método:ruta))`. La contraseña nunca viaja, y una respuesta copiada no sirve con otro `nonce`.
+- De la carrera: Redes: HTTP, WebSocket y TCP a pelo, con sus tiempos de espera y reconexión con espera exponencial. Ingeniería del Software: patrón adaptador (cada driver traduce a un estado común). Seguridad: Digest, y un token por ordenador que solo sirve para subir estado.
+- Cómo probarlo: `npm test`. Con tu P1S: `npm run agent -- list` y `npm run agent` como siempre; tiene que verse igual que antes. Con otra marca, `npm run agent -- add` y la lista de docs/IMPRESORAS.md. La subida a la nube se probó entera contra la base de datos en local (añadir, vincular, imprimir y verla en la flota); falta con Supabase de verdad.
+
 ### 2026-12-21, La nube en la web: taller, sincronización, equipo, presupuestos con enlace y cobro
 - Archivo y sitio: src/cloud/ (api.js, live.js, sync.js, ordersCloud.js, useCloud.js, links.js, mockApi.js), src/Workspace.jsx, src/CloudFleet.jsx, src/OperatorQueue.jsx, src/ShareQuote.jsx, src/SharedQuote.jsx, src/QuoteLinks.jsx, src/QuoteSheet.jsx (la hoja, sacada de CustomerQuote.jsx), src/Account.jsx, src/Plans.jsx, src/App.jsx, src/main.jsx, supabase/functions/, docs/ENCENDER-LA-NUBE.md, docs/legal/.
 - Qué cambió: todo lo del plan Taller tiene pantalla. Está apagado en producción hasta poner `VITE_CLOUD=on`. Se puede ver entero sin backend con `?cloud=mock` (y `&role=operator`).

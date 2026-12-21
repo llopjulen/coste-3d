@@ -4,6 +4,7 @@
      npm run agent -- add       asks for the details and tests them
      npm run agent -- list      shows the saved printers
      npm run agent -- remove <id>
+     npm run agent -- link      see the printers from outside (cloud.js); unlink undoes it
 
    Why the terminal and not the web page: adding a printer can mean typing
    its access code. Here it goes straight from the keyboard to a file on
@@ -22,6 +23,8 @@ import { configPath, isValidHost, readConfig, writeConfig, checkPrinter } from '
 import { probeBambu } from './drivers/bambu.js'
 import { FTPS_PORT, ftpsResultText, probeFtps } from './ftps.js'
 import { MOONRAKER_PORT, probeMoonraker } from './drivers/moonraker.js'
+import { probeDriver } from './drivers/common.js'
+import { DRIVERS } from './printers.js'
 
 /* "P1S del taller" -> "p1s-del-taller": the id used in the config and in the web app. */
 export function slugify(name) {
@@ -64,17 +67,30 @@ async function ask(read, question, check, fix = v => v.trim()) {
   }
 }
 
+/* The brands, in the order of the menu. The first two came first and have
+   their own questions; the rest share addSimple. `secret` = what else to ask. */
+const MENU = [
+  { label: 'Bambu Lab (A1, P1S, X1C, H2D…)', add: addBambu },
+  { label: 'Klipper with Moonraker (Creality K1/K2 rooted, Elegoo Neptune 4, Qidi, Sovol, Voron…)', add: addMoonraker },
+  { label: 'Prusa (MK4, MK3.9, Core One, XL, MINI, with PrusaLink)', add: addSimple, brand: 'prusalink', port: 80, secret: { field: 'password', question: 'PrusaLink password (printer screen: Settings > Network > PrusaLink): ' } },
+  { label: 'Creality without root (K1, K1C, K2, Ender-3 V3, Hi)', add: addSimple, brand: 'creality', port: 9999 },
+  { label: 'Elegoo Centauri Carbon, Saturn, Mars', add: addSimple, brand: 'elegoo', port: 3030 },
+  { label: 'Flashforge (Adventurer, Creator, Guider)', add: addSimple, brand: 'flashforge', port: 8899 },
+  { label: 'OctoPrint (any printer connected to it)', add: addSimple, brand: 'octoprint', port: 80, secret: { field: 'apiKey', question: 'API key (OctoPrint: Settings > Application Keys): ' } },
+]
+
 /* Adds a printer: asks the brand, then only what that brand needs. */
 async function add() {
   const rl = createInterface({ input: stdin, output: stdout })
   const read = lineReader(rl)
   try {
-    const brand = await ask(read, 'What kind of printer?\n  1) Bambu Lab (A1, P1S, X1C, H2D…)\n  2) Klipper with Moonraker (Creality K1/K2, Elegoo Neptune 4, Qidi, Sovol, Voron…)\n> ', v => (v === '1' || v === '2' ? null : 'Type 1 or 2.'))
+    const brand = await ask(read, `What kind of printer?\n${MENU.map((m, i) => `  ${i + 1}) ${m.label}`).join('\n')}\n> `, v => (MENU[Number(v) - 1] && /^\d$/.test(v) ? null : `Type a number from 1 to ${MENU.length}.`))
     console.log('')
     const name = await ask(read, 'Name for this printer (e.g. Workshop 1): ', v => (v && v.length <= 60 ? null : 'Between 1 and 60 characters.'))
     const model = await ask(read, 'Model, optional (e.g. K2 Plus): ', v => (v.length <= 30 ? null : 'Up to 30 characters.'))
     const host = await ask(read, 'IP address (printer screen, network settings): ', v => (isValidHost(v) ? null : 'That doesn’t look like an IP address, e.g. 192.168.1.50'))
-    const found = brand === '1' ? await addBambu(read, { name, model, host }) : await addMoonraker(read, { name, model, host })
+    const kind = MENU[Number(brand) - 1]
+    const found = await kind.add(read, { host, kind })
     if (!found) {
       process.exitCode = 1
       return
@@ -147,6 +163,28 @@ async function addMoonraker(read, { host }) {
   }
 }
 
+/* The brands that only need an address, and maybe a password. The test is the
+   real driver, run until the printer answers once. */
+async function addSimple(read, { host, kind }) {
+  const portText = await ask(read, `Port [${kind.port}]: `, v => (v === '' || (/^\d{1,5}$/.test(v) && Number(v) >= 1 && Number(v) <= 65535) ? null : `A port number, usually ${kind.port}.`))
+  const fields = { brand: kind.brand, port: portText === '' ? kind.port : Number(portText) }
+  if (kind.secret) fields[kind.secret.field] = await ask(read, kind.secret.question, v => (v ? null : 'It can’t be empty.'))
+  // The same check as when saving, with a stand-in name, before touching the network.
+  const { printer, reason } = checkPrinter({ id: 'test', name: 'test', host, ...fields })
+  if (!printer) {
+    console.log(`\n✗ ${reason}. Nothing was saved.`)
+    return null
+  }
+  console.log('\nTesting the connection…')
+  try {
+    const status = await probeDriver(DRIVERS[kind.brand], printer)
+    return { fields, isSame: p => p.brand === kind.brand && p.host === host && p.port === fields.port, message: `Connected. The printer says: ${status.state}.` }
+  } catch (err) {
+    console.log(`\n✗ ${err.code === 'UNAUTHORIZED' ? 'The printer refused the password or key.' : `No good answer on port ${fields.port} (${err.code ?? err.message}). Is it on, on this network, and is it that brand?`}\nNothing was saved. Run "npm run agent -- add" again when it's fixed.`)
+    return null
+  }
+}
+
 /* What went wrong while testing a Klipper printer, in words the person can act on. */
 export function moonrakerProbeText(err, { port }) {
   if (err.code === 'UNAUTHORIZED') return 'Moonraker asked for an API key and refused the one given. Look for it in the printer’s moonraker.conf (or in Mainsail/Fluidd settings).'
@@ -160,7 +198,7 @@ async function list() {
   if (printers.length === 0) console.log('No printers yet. Add one with "npm run agent -- add".')
   // Never the access code: this output ends up in screenshots and support messages.
   for (const p of printers) {
-    const detail = p.brand === 'bambu' ? `serial ${p.serial}` : `Klipper, port ${p.port}`
+    const detail = p.brand === 'bambu' ? `serial ${p.serial}` : `${p.brand === 'moonraker' ? 'Klipper' : p.brand}, port ${p.port}`
     console.log(`${p.id}  ·  ${p.name}${p.model ? ` (${p.model})` : ''}  ·  ${p.host}  ·  ${detail}`)
   }
   for (const s of skipped) console.log(`(skipped "${s.id}": ${s.reason})`)
@@ -205,7 +243,13 @@ export async function runCommand([command, ...args]) {
   if (command === 'probe-ftps') return probeFtpsCommand(args[0])
   if (command === 'list') return list()
   if (command === 'remove') return remove(args[0])
-  console.log('Commands:\n  npm run agent              start the agent\n  npm run agent -- add       add a printer\n  npm run agent -- list      list printers\n  npm run agent -- remove <id>\n  npm run agent -- probe-ftps <id>   check if a Bambu printer lets the agent log in by FTPS')
+  if (command === 'link' || command === 'unlink') {
+    const cloud = await import('./cloud.js')
+    if (command === 'unlink') return cloud.unlink()
+    if (!(await cloud.link())) process.exitCode = 1
+    return undefined
+  }
+  console.log('Commands:\n  npm run agent              start the agent\n  npm run agent -- add       add a printer\n  npm run agent -- list      list printers\n  npm run agent -- remove <id>\n  npm run agent -- link      see your printers from any device\n  npm run agent -- unlink\n  npm run agent -- probe-ftps <id>   check if a Bambu printer lets the agent log in by FTPS')
   process.exitCode = 1
   return undefined
 }

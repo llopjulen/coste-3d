@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import CopyLink from './CopyLink.jsx'
+import { AGENT_CMD } from './agent.js'
 import { toCloudError } from './cloud/api.js'
 import { inviteUrl } from './cloud/links.js'
 import { looksLikeEmail } from './cloud/session.js'
@@ -213,7 +214,7 @@ function Agents({ cloud, act, busy, locale }) {
         <input className="text-input" autoComplete="off" autoCapitalize="characters" spellCheck="false" aria-label={t('agents.code')} placeholder="K7QX-M2PD" value={code} onChange={e => setCode(e.target.value)} />
         <button type="submit" className="controls" disabled={busy || code.replace(/[^a-z0-9]/gi, '').length !== 8}>{t('agents.link')}</button>
       </form>
-      <p className="cloud-hint">{tr('agents.hint', {}, { cmd: <code>npm run agent -- link</code> })}</p>
+      <p className="cloud-hint">{tr('agents.hint', {}, { cmd: <code>{AGENT_CMD} link</code> })}</p>
     </section>
   )
 }

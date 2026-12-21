@@ -329,6 +329,8 @@ function SiteFooter() {
   return (
     <footer className="site-foot">
       <span>{t(synced ? 'footer.synced' : 'footer.tagline')}</span>
+      {/* Same as typing /?agent: the tab stays off until someone asks for it (agent.js). */}
+      {!isAgentEnabled() && !synced && <a href="?agent">{t('footer.printers')}</a>}
       <a href="https://github.com/llopjulen/coste-3d/issues">{t('footer.feedback')}</a>
     </footer>
   )
