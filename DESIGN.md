@@ -2,11 +2,11 @@
 version: 1
 name: layercents
 description: >-
-  Herramienta de trabajo para talleres de impresión 3D, sobria como los
-  Ajustes de iOS: listas agrupadas sobre un fondo un escalón más oscuro,
-  Inter para todo, separadores finos y un único color de marca (oro) que
-  solo marca el precio, la acción principal y dónde estás. Dos temas
-  (oscuro grafito y claro) con los mismos tokens.
+  Herramienta de trabajo para talleres de impresión 3D: listas agrupadas y
+  tranquilas, y encima una capa de cristal que flota (navegación, precio,
+  hojas y controles). Inter para todo, separadores finos y un único color de
+  marca (oro) que solo marca el precio, la acción principal y dónde estás.
+  Dos temas (oscuro grafito y claro) con los mismos tokens.
 
 colors:
   # Oscuro (por defecto). Los nombres son las variables CSS de src/index.css.
@@ -57,8 +57,10 @@ typography:
   numbers: "font-variant-numeric: tabular-nums en toda cifra que se compare"
 
 rounded:
-  group: 14px     # --radio
-  control: 9px    # --radio-campo: botones, campos
+  floating: 26-28px  # barra lateral, cápsula del precio, hojas
+  group: 20px     # --radio
+  control: 12px   # --radio-campo: campos
+  button: 999px   # botones y control segmentado: cápsulas
   small: 8px      # pastillas internas, filas pulsables
   pill: 999px     # estados
 
@@ -98,6 +100,18 @@ Una herramienta, no un folleto. Quien la abre viene a calcular un precio o a mov
 - **El papel es otro mundo:** el presupuesto para el cliente y el informe se imprimen siempre en blanco con tinta oscura, aunque la app esté en oscuro (`@media print` fuerza `color-scheme: light`). El color del presupuesto lo elige cada taller.
 - **La barra del coste** usa siete tonos apagados del mismo brillo, para que ninguna capa grite salvo el material, que es oro porque es lo que más mira la gente.
 
+## Cristal (2026-12-21)
+
+Lo pidió Julen y sustituye a la regla «nada de cristal». Vive entero en `src/glass.css`, cargado después de `index.css`: quitando ese import se vuelve al estilo anterior.
+
+- **Cristal es lo que flota; el contenido, no.** Barra lateral, cápsula de pestañas, cápsula del precio y hojas llevan `backdrop-filter`. Las listas y las cifras van sobre `--panel-luz`, casi opaco y sin desenfoque, porque se leen.
+- **Nunca cristal sobre cristal.** Un botón dentro de la barra es translúcido, pero no desenfoca.
+- **El canto** (`--canto`) son sombras interiores: luz arriba a la izquierda, un reflejo débil abajo a la derecha. Es lo que hace que parezca un objeto y no un cuadro transparente.
+- **La luz de fondo** (`--ambiente`) son dos manchas muy bajas, una de oro y otra azul grisáceo, quietas. Sin nada detrás, un cristal no se ve. No subirles la intensidad: pasa a ser un degradado decorativo.
+- **Esquinas concéntricas:** radio de dentro = radio de fuera − separación.
+- **Contraste medido en el peor caso,** no en el normal: letras grises de la cápsula con el botón de oro pasando por debajo (oscuro, 6,4:1) o con texto negro macizo por debajo (claro, 5,9:1; el precio en oro, 4,8:1).
+- **Con «reducir transparencia», «más contraste» o sin `backdrop-filter`,** todo pasa a superficies macizas.
+
 ## Tipografía
 
 - Inter para todo. Bricolage solo en el nombre de la marca.
@@ -123,7 +137,7 @@ Una herramienta, no un folleto. Quien la abre viene a calcular un precio o a mov
 
 ## El objeto 3D del coste
 
-Encima de la barra de costes, un jarrón impreso capa a capa (src/CostPrint.jsx). Es la única pieza 3D de la interfaz y cumple las mismas reglas: plástico mate, sin brillos ni sombras proyectadas, fondo transparente sobre el panel, y solo los colores de las capas de coste. Si la persona suelta un archivo, el jarrón pasa a ser su pieza, con las mismas franjas. Gira despacio; con «reducir movimiento» sale quieto. No añadir más objetos 3D decorativos: este funciona porque es el dato.
+Encima de la barra de costes, un jarrón impreso capa a capa (src/CostPrint.jsx). Es la única pieza 3D de la interfaz y cumple las mismas reglas: plástico mate, sin destellos ni sombras proyectadas, fondo transparente sobre el panel, y solo los colores de las capas de coste. Si la persona suelta un archivo, el jarrón pasa a ser su pieza, con las mismas franjas. Gira despacio; con «reducir movimiento» sale quieto. No añadir más objetos 3D decorativos: este funciona porque es el dato.
 
 ## Interacción
 
@@ -143,7 +157,7 @@ Encima de la barra de costes, un jarrón impreso capa a capa (src/CostPrint.jsx)
 
 ## No
 
-- Degradados, brillos, neón, sombras grandes o cristal: se leen como plantilla.
+- Neón, degradados que se noten, destellos que se mueven, o cristal en el contenido.
 - Tarjetas con borde dentro de tarjetas con borde.
 - El oro en más de una cosa a la vez, o para decorar.
 - Iconos decorativos que no ayudan a encontrar nada.
@@ -153,7 +167,7 @@ Encima de la barra de costes, un jarrón impreso capa a capa (src/CostPrint.jsx)
 
 ## Responsive
 
-- **Menos de 860 px:** la barra lateral pasa a pestañas arriba, que se desplazan en horizontal. Un fundido marca el lado donde quedan pestañas fuera (solo si de verdad quedan), y la pestaña abierta siempre está a la vista.
+- **Menos de 860 px:** la barra lateral pasa a una cápsula de pestañas que se queda arriba al deslizar y se desplaza en horizontal. Un fundido marca el lado donde quedan pestañas fuera (solo si de verdad quedan), y la pestaña abierta siempre está a la vista.
 - **Menos de 860 px, calculadora:** el orden visual es importar → precio → coste con la pieza 3D → campos (`display: contents` + `order`; el DOM no cambia).
 - **Menos de 600 px:** todo a una columna. La calculadora lleva una barra fija abajo con el precio y el coste (con `safe-area-inset-bottom` para el iPhone). Las tablas pasan a listas de dos líneas.
 - **Objetivos táctiles** de al menos 44 px de alto en el móvil.

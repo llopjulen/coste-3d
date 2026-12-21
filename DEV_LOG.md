@@ -2,6 +2,20 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-21, La interfaz, en cristal
+- Archivo y sitio: src/glass.css (nuevo), src/main.jsx (lo importa después de index.css), src/App.jsx (el `<nav>` va dentro de `.tabs-glass`), src/index.css (`.columns` en una columna), DESIGN.md, CLAUDE.md.
+- Qué cambió: la barra lateral flota separada de los bordes; en el móvil las pestañas son una cápsula que se queda arriba y el precio otra abajo; botones y selectores son cápsulas con canto de luz; las hojas nacen con un pequeño rebote. De paso se arregla un fallo que ya estaba: en una tableta cada panel de la calculadora salía de un ancho distinto.
+- Por qué:
+  - **Archivo aparte:** index.css dice dónde va cada cosa y glass.css de qué está hecha. Se puede quitar con una línea y las estructuras no se mezclan.
+  - **El contenido no es de cristal.** Un precio se lee mejor sobre algo quieto, y cada `backdrop-filter` obliga a volver a desenfocar en cada fotograma al deslizar: son tres superficies, no treinta.
+  - **El cristal de las pestañas está en un envoltorio** porque el `nav` lleva una máscara para el fundido de los lados, y una máscara borra también el fondo del elemento.
+  - **La luz de fondo es una capa fija y no `background-attachment:fixed`,** que Safari ignora en el iPhone.
+  - **Descartada la refracción de verdad** (doblar lo que hay detrás con un filtro SVG): solo funciona en Chrome, y tus clientes usarán el iPhone.
+  - **Opacidades por contraste:** se calculó el peor caso, con el botón de oro o con texto negro pasando por debajo.
+- Concepto nuevo: `backdrop-filter`. `filter` cambia el propio elemento; `backdrop-filter` cambia lo que se ve a través de él, así que solo se nota si su fondo es algo transparente: `background: rgba(30,30,34,.86); backdrop-filter: blur(24px)`.
+- De la carrera: Informática gráfica: composición alfa (`resultado = a × capa + (1 − a) × fondo`), que es justo lo que se usó para calcular el contraste.
+- Cómo probarlo: `npm run build && npm run preview`, en claro y oscuro. En el móvil, desliza la calculadora: las pestañas se quedan arriba y el contenido pasa desenfocado por debajo. En los ajustes del iPhone, Accesibilidad > Reducir transparencia: las barras pasan a ser macizas. El desenfoque hay que mirarlo en un móvil de verdad: el navegador de pruebas de aquí no lo dibuja bien a doble resolución.
+
 ### 2026-12-21, Cinco marcas de impresora más, agente descargable y subida a la nube
 - Archivo y sitio: agent/drivers/ (common.js, prusalink.js, octoprint.js, creality.js, elegoo.js, flashforge.js), agent/cloud.js, agent/setup.js (menú y `addSimple`), agent/config.js (`BRAND_CHECKS`), agent/server.js, scripts/build-agent.js, vite.config.js (`cloudJson`), src/Printers.jsx, src/App.jsx (pie de página), i18n.
 - Qué cambió: el agente habla con Prusa, Creality sin root, Elegoo, Flashforge y OctoPrint, además de Bambu y Klipper. `link` lo une a una cuenta para ver las impresoras desde fuera. En la web se descarga como un solo archivo. En el pie hay un enlace «Conectar mis impresoras», que antes solo existía si sabías escribir `?agent`.

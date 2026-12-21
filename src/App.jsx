@@ -811,6 +811,10 @@ export default function App({ agentOptIn = false }) {
       <a className="skip-link no-print" href="#contenido">{t('a11y.skip')}</a>
       <header className="topbar no-print">
         <strong className="brand"><Logo size={20} small /> <span className="brand-name">layercents</span></strong>
+        {/* The glass is on a wrapper because the tabs fade at the edge where
+            there are more (a mask), and a mask on the same element would fade
+            the glass too. On desktop the wrapper is not a box (glass.css). */}
+        <div className="tabs-glass">
         <nav className="tabs" ref={tabsRef}>
           <button
             type="button"
@@ -888,6 +892,7 @@ export default function App({ agentOptIn = false }) {
             </button>
           )}
         </nav>
+        </div>
         <div className="topbar-end">
           <button
             type="button"

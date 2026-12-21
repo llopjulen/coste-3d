@@ -1366,7 +1366,9 @@ html{-webkit-tap-highlight-color:transparent}
    `order`. El orden del DOM (y del teclado) no cambia: los campos siguen
    yendo antes que el resultado al tabular. */
 @media(max-width:860px){
-  .columns{display:flex;flex-direction:column;gap:20px}
+  /* stretch: con el `start` de la rejilla, cada panel medía lo que su texto
+     y en una tableta salían todos de un ancho distinto. */
+  .columns{display:flex;flex-direction:column;align-items:stretch;gap:20px}
   .form-col,.result{display:contents}
   .form-col > *{order:4;margin-bottom:0}
   .form-col .panel,.form-col .dropzone{margin-bottom:0}
