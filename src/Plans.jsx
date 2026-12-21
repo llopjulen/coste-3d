@@ -1,11 +1,14 @@
+import { useState } from 'react'
+import { toCloudError } from './cloud/api.js'
 import { useI18n } from './i18n/context.js'
 import { fmtMoney } from './i18n/format.js'
 
 /* ==================================================================
    PLANS — what is free and what the "Workshop" plan will add.
 
-   The paid plan isn't on sale yet. This page says what it will be and
-   measures who wants it: "I'm interested" is a plain link to a static
+   Two modes. With the cloud on (VITE_CLOUD, src/cloud/live.js) the plan is
+   on sale: 14 days free, then Polar's payment page. With it off, this page
+   says what the plan will be and measures who wants it: "I'm interested" is a plain link to a static
    page, /taller/ (public/taller/index.html). Cloudflare Web Analytics,
    already on the site, counts visits per page, so the visits to /taller/
    are the number of people who asked for it. No form, no email, no
@@ -40,6 +43,9 @@ const ROWS = [
   { key: 'plans.row.printers', free: 'plans.printers.single', shop: 'plans.printers.several' },
   { key: 'plans.row.jobs', free: false, shop: true },
   { key: 'plans.row.sync', free: false, shop: true },
+  // Only where the cloud is on: nothing is advertised before it exists.
+  { key: 'plans.row.links', free: false, shop: true, cloud: true },
+  { key: 'plans.row.people', free: false, shop: 'plans.people.shop', cloud: true },
   { key: 'plans.row.account', free: 'plans.account.none', shop: 'plans.yes' },
 ]
 
@@ -51,8 +57,26 @@ function Check() {
   )
 }
 
-export default function Plans() {
+export default function Plans({ cloud, onGoToAccount }) {
   const { t, lang, locale } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const paying = ['active', 'trialing', 'past_due'].includes(cloud.status?.status)
+
+  /* Without a session, first the account (which starts the free trial). With
+     one, to Polar's page: the card is never typed on this site. */
+  const buy = async interval => {
+    if (!cloud.ready) { onGoToAccount(); return }
+    setBusy(true)
+    setError('')
+    try {
+      window.location.assign(await cloud.api.checkout(cloud.workspace.id, interval))
+    } catch (err) {
+      console.error(err)
+      setError(t(`cloud.err.${toCloudError(err).code}`))
+      setBusy(false)
+    }
+  }
   // Always EUR, whatever the currency selector says: it is what will be charged.
   // A round price loses its empty cents: "89 €", not "89,00 €".
   const eur = n => fmtMoney(locale, n, 'EUR').replace(/[.,]00(?!\d)/, '')
@@ -83,7 +107,7 @@ export default function Plans() {
             </tr>
           </thead>
           <tbody>
-            {ROWS.map(row => (
+            {ROWS.filter(row => !row.cloud || cloud.on).map(row => (
               <tr key={row.key}>
                 <th scope="row">{t(row.key)}</th>
                 <td>{cell(row.free)}</td>
@@ -94,12 +118,29 @@ export default function Plans() {
         </table>
       </div>
 
-      <div className="plans-cta">
-        <p className="muted">{t('plans.cta.note')}</p>
-        {/* A real link (not a button with JavaScript): the visit to /taller/
-            is the measurement, and it also works with JavaScript off. */}
-        <a className="controls primary" href={`/taller/?lang=${lang}`}>{t('plans.interested')}</a>
-      </div>
+      {cloud.on ? (
+        <div className="plans-cta">
+          {paying ? <p className="muted">{t('plans.have')}</p> : cloud.ready && cloud.role !== 'owner' ? <p className="muted">{t('plans.askOwner')}</p> : (
+            <>
+              <p className="muted">{t(cloud.ready ? 'plans.payNote' : 'plans.trialNote')}</p>
+              {cloud.ready ? (
+                <div className="plans-buttons">
+                  <button type="button" className="controls" disabled={busy} onClick={() => buy('month')}>{t('plans.buyMonth', { price: eur(SHOP_MONTH) })}</button>
+                  <button type="button" className="controls primary" disabled={busy} onClick={() => buy('year')}>{t('plans.buyYear', { price: eur(SHOP_YEAR) })}</button>
+                </div>
+              ) : <button type="button" className="controls primary" onClick={onGoToAccount}>{t('plans.tryFree')}</button>}
+            </>
+          )}
+          {error && <p className="import-error" role="alert">{error}</p>}
+        </div>
+      ) : (
+        <div className="plans-cta">
+          <p className="muted">{t('plans.cta.note')}</p>
+          {/* A real link (not a button with JavaScript): the visit to /taller/
+              is the measurement, and it also works with JavaScript off. */}
+          <a className="controls primary" href={`/taller/?lang=${lang}`}>{t('plans.interested')}</a>
+        </div>
+      )}
     </main>
   )
 }

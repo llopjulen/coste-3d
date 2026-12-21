@@ -1,42 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import Workspace from './Workspace.jsx'
 import { CloudError, adapter, cloudMode, looksLikeEmail } from './cloud/session.js'
 import { useI18n } from './i18n/context.js'
 
 /* ==================================================================
    ACCOUNT — sign in with a link by email, see who you are, sign out,
-   delete the account. docs/NUBE.md, PR step 3: no syncing yet.
+   delete the account. Once inside, the workshop (Workspace.jsx).
 
-   It only talks to cloud/session.js, so it works the same with the mock
-   (?cloud=mock) and with Julen's Supabase adapter. App.jsx shows the tab
-   only when cloudMode() isn't 'off'.
+   `account` is useCloud's answer (App keeps it, the other tabs need it
+   too). Works the same with the mock (?cloud=mock) and with Supabase;
+   App.jsx shows the tab only when cloudMode() isn't 'off'.
 
    Why a link by email and not a password: no password to store, to leak
    or to reset, and the person proves they own the address. It's what
    docs/NUBE.md chose.
 ================================================================== */
-export default function Account() {
+export default function Account({ account, sync, onGoToPlans }) {
   const { t } = useI18n()
   const cloud = adapter()
-  const [session, setSession] = useState(undefined) // undefined = still asking
+  const { session } = account // undefined = still asking
   const [email, setEmail] = useState('')
   const [step, setStep] = useState('form') // form | sending | sent
   const [sentTo, setSentTo] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    if (!cloud) return undefined
-    let alive = true
-    cloud.getSession().then(s => { if (alive) setSession(s) })
-    const stop = cloud.onChange(s => { if (alive) { setSession(s); setStep('form') } })
-    return () => { alive = false; stop() }
-  }, [cloud])
-
   const explain = err => {
     if (!(err instanceof CloudError)) console.error(err)
-    const key = `account.err.${err instanceof CloudError ? err.code : 'network'}`
-    const text = t(key)
-    return text === key ? t('account.err.network') : text
+    const code = err instanceof CloudError ? err.code : 'network'
+    // Two lists: the sign-in errors and the ones the database gives.
+    for (const key of [`account.err.${code}`, `cloud.err.${code}`]) if (t(key) !== key) return t(key)
+    return t('account.err.network')
   }
 
   const send = async e => {
@@ -57,7 +51,7 @@ export default function Account() {
   const act = async (fn) => {
     setBusy(true)
     setError('')
-    try { await fn() } catch (err) { setError(explain(err)) } finally { setBusy(false) }
+    try { await fn(); setStep('form') } catch (err) { setError(explain(err)) } finally { setBusy(false) }
   }
   const signOut = () => act(() => cloud.signOut())
   const remove = () => {
@@ -70,7 +64,7 @@ export default function Account() {
   return (
     <main className="wrap account-page">
       <h1>{t('account.title')}</h1>
-      <p className="subtitle">{t('account.lead')}</p>
+      {session === null && <p className="subtitle">{t('account.lead')}</p>}
       {cloudMode() === 'mock' && <p className="account-mock">{t('account.mock')}</p>}
 
       <section className="panel account-panel" aria-live="polite">
@@ -79,7 +73,6 @@ export default function Account() {
         ) : session ? (
           <div className="body account-body">
             <p className="account-who">{t('account.signedInAs')} <strong>{session.email}</strong></p>
-            <p className="muted">{t('account.syncSoon')}</p>
             <div className="account-actions">
               <button type="button" className="controls" disabled={busy} onClick={signOut}>{t('account.signOut')}</button>
               <button type="button" className="link danger-link" disabled={busy} onClick={remove}>{t('account.delete')}</button>
@@ -119,7 +112,10 @@ export default function Account() {
         {error && <p className="body import-error" role="alert">{error}</p>}
       </section>
 
-      <p className="account-foot muted">{t('account.withoutAccount')}</p>
+      {account.ready && <Workspace cloud={account} sync={sync} onGoToPlans={onGoToPlans} />}
+      {session && !account.ready && <p className={account.failed ? 'import-error' : 'muted'} role="status">{t(account.failed ? 'cloud.err.network' : 'account.loading')}</p>}
+
+      {!session && <p className="account-foot muted">{t('account.withoutAccount')}</p>}
     </main>
   )
 }

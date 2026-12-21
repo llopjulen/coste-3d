@@ -15,7 +15,12 @@ export const AGENT_URL = 'http://127.0.0.1:31415'
 // 2: the agent has GET /printers (live printer status).
 // 3: the agent has GET /jobs (the job log).
 // 4: Klipper printers; the state "cancelled" exists.
-export const AGENT_PROTOCOL = 4
+// 5: more brands, with the same status shape.
+export const AGENT_PROTOCOL = 5
+// The agent as one file to download (scripts/build-agent.js) and how to run it.
+// Working on the project, `npm run agent` is the same thing.
+export const AGENT_FILE = 'layercents-agent.mjs'
+export const AGENT_CMD = `node ${AGENT_FILE}`
 
 // A local server answers in milliseconds and a closed port is refused at
 // once, but some firewalls silently drop the packet, and then the browser
