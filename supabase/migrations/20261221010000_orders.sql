@@ -318,13 +318,14 @@ begin
     insert into public.order_events (order_id, workspace_id, at, type, from_status, to_status, amount, actor_id)
     select v_id, p_workspace_id, (e ->> 'at')::timestamptz, e ->> 'type',
            e ->> 'from', e ->> 'to', (e ->> 'amount')::numeric, v_me
-      from jsonb_array_elements(coalesce(p_order -> 'history', '[]')) as e
+      from jsonb_array_elements(coalesce(p_order -> 'history', '[]')) with ordinality as t(e, n)
      where not exists (                                                        -- Solo los que no están ya
         select 1 from public.order_events x
          where x.order_id = v_id and x.at = (e ->> 'at')::timestamptz and x.type = e ->> 'type'
            and x.from_status is not distinct from e ->> 'from'                 -- is not distinct from: un "igual" que también vale con nulos
            and x.to_status is not distinct from e ->> 'to'
            and x.amount is not distinct from (e ->> 'amount')::numeric(12,2))
+     order by n                                                                -- En el orden del JSON: dos eventos del mismo milisegundo se distinguen por su id, que se da al insertar
     on conflict do nothing;                                                    -- Y si otra pestaña lo acaba de meter, el índice único lo para
 
     return v_id;

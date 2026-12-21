@@ -27,7 +27,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(89);
+select plan(90);
 
 -- true si el rol actual no puede leer ninguna fila de la tabla: o le sale
 -- vacía (RLS) o no tiene ni permiso para mirarla (mejor aún).
@@ -221,6 +221,8 @@ select is(pg_temp.real_count($$ select count(*) from public.order_line_prices wh
 select is((select status from public.orders where id = '0a000000-0000-4000-8000-000000000001'), 'printing', 'el estado nuevo está');
 select is((select count(*)::int from public.order_events where order_id = '0a000000-0000-4000-8000-000000000001'), 3,
   'el historial no se duplica: created + payment + status');
+select is((select array_agg(type order by id) from public.order_events where order_id = '0a000000-0000-4000-8000-000000000001'),
+  array['created', 'payment', 'status'], 'los eventos se guardan en el orden del JSON');
 select is((select actor_id from public.order_events where order_id = '0a000000-0000-4000-8000-000000000001' and type = 'status'),
   '22222222-2222-4222-8222-222222222222'::uuid, 'los eventos nuevos llevan actor_id = M');
 

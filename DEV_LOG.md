@@ -4,7 +4,7 @@ Registro de cambios del proyecto. La entrada más nueva va arriba.
 
 ### 2026-12-21, La base de datos entera: taller, plan, pedidos, personas, flota y presupuestos online
 - Archivo y sitio: supabase/migrations/ (siete archivos), supabase/tests/cloud.test.sql (nuevo), supabase/reference/ (el esquema antiguo, movido), docs/NUBE.md, docs/MAPA.md.
-- Qué cambió: las dos primeras migraciones son las que escribió Julen en su rama `feature/supabase-orders`, reconstruidas aquí porque esa rama no estaba en GitHub, con comentarios por línea y algún `check` de longitud más. Las otras cinco son nuevas. Pasan los 95 tests del taller, los 89 de pedidos y 76 nuevos.
+- Qué cambió: las dos primeras migraciones son las que escribió Julen en su rama `feature/supabase-orders`, reconstruidas aquí porque esa rama no estaba en GitHub, con comentarios por línea y algún `check` de longitud más. Las otras cinco son nuevas. Pasan los 95 tests del taller, los 90 de pedidos y 76 nuevos.
 - Por qué:
   - **Claves foráneas compuestas** `(workspace_id, order_id)`: garantizan que una línea y su pedido son del mismo taller. La política lo comprueba también, para dar un `42501` y no un `23503`. Descartado: solo la política, porque un fallo en ella dejaría datos mezclados.
   - **El plan con políticas `as restrictive`:** se suman con AND a las que ya había, así que cobrar no obligó a tocar ninguna. Sin plan se lee, se exporta y se borra, no se escribe.
