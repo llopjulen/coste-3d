@@ -17,6 +17,10 @@ import { createLocalStore } from './ordersStore.js'
 import { OPEN_STATUSES, ordersByQuote } from './orders.js'
 import { TRANSIENT, buildSearch, parseRoute } from './route.js'
 import Account from './Account.jsx'
+import CloudFleet from './CloudFleet.jsx'
+import OperatorQueue from './OperatorQueue.jsx'
+import QuoteLinks from './QuoteLinks.jsx'
+import { useCloud, useCloudSync } from './cloud/useCloud.js'
 import { cloudMode } from './cloud/session.js'
 import { adviceFor } from './advice.js'
 import NavIcon from './NavIcons.jsx'
@@ -316,11 +320,17 @@ function ExtraCosts({ list, onChange, monthHours }) {
 
 /* Footer under the calculator and the history: what it is, the privacy
    promise and where to send ideas. */
+/* `synced`: with the cloud on, "your data never leaves this browser" would be
+   a lie, so the line changes. */
+const SyncedContext = createContext(false)
 function SiteFooter() {
   const { t } = useI18n()
+  const synced = useContext(SyncedContext)
   return (
     <footer className="site-foot">
-      <span>{t('footer.tagline')}</span>
+      <span>{t(synced ? 'footer.synced' : 'footer.tagline')}</span>
+      {/* Same as typing /?agent: the tab stays off until someone asks for it (agent.js). */}
+      {!isAgentEnabled() && !synced && <a href="?agent">{t('footer.printers')}</a>}
       <a href="https://github.com/llopjulen/coste-3d/issues">{t('footer.feedback')}</a>
     </footer>
   )
@@ -467,8 +477,11 @@ export default function App({ agentOptIn = false }) {
     setD(current => ({ ...current, ...restoredSetup }))
     setHasSavedSetup(Object.keys(restoredSetup).length > 0)
     if (result.lastBackupAt) setLastBackupAt(result.lastBackupAt)
-    // Orders and customers were written to storage by applyRestore: read them again.
-    orders.reload()
+    // Orders and customers were written to storage by applyRestore: read them
+    // again. With the cloud on, what the file had and the workshop doesn't is
+    // sent first; reading the cloud directly would wipe what was restored.
+    if (sync.store) ordersStore.load().then(local => sync.store.pushLocal(local)).catch(console.error).then(orders.reload)
+    else orders.reload()
     return result.stats
   }
 
@@ -496,13 +509,19 @@ export default function App({ agentOptIn = false }) {
     if (agentOptIn) return 'printers'
     const { view: linked } = parseRoute(window.location.search)
     if (TRANSIENT.includes(linked)) return 'history'
-    if (linked === 'printers' && !isAgentEnabled()) return 'calculator'
+    if (linked === 'printers' && !isAgentEnabled() && cloudMode() === 'off') return 'calculator'
     if (linked === 'account' && cloudMode() === 'off') return 'calculator'
     return linked
   })
 
-  // Orders and customers, shared by the Orders tab (and soon the calendar).
-  const orders = useOrders(ordersStore)
+  // The account, its workshop and this device's sync. Without a backend both
+  // answer "nothing" and everything below stays on this browser.
+  const cloud = useCloud(t('ws.defaultName'))
+  const sync = useCloudSync(cloud, savedQuotes, setSavedQuotes)
+  // Orders and customers, shared by the Orders tab and the calendar: from the
+  // workshop if this device syncs with it, from this browser if not.
+  const orders = useOrders(sync.store ?? ordersStore)
+  const operator = cloud.role === 'operator'
   // Which order or customer page is open in the Orders tab (null = the lists).
   const [ordersOpen, setOrdersOpen] = useState(() => parseRoute(window.location.search).open)
   const openOrders = target => { setOrdersOpen(target); setView('orders'); window.scrollTo(0, 0) }
@@ -526,7 +545,8 @@ export default function App({ agentOptIn = false }) {
 
   // The account tab exists only with a backend (or the ?cloud=mock test mode):
   // with neither, nobody sees a "Sign in" that leads nowhere. Read once.
-  const [cloudOn] = useState(() => cloudMode() !== 'off')
+  const cloudOn = cloud.on
+  const printersOn = () => agentOn || cloud.ready
 
   // Whether this browser shows the Printers tab (opt-in, see agent.js).
   // State, not just storage, so hiding the tab takes effect at once.
@@ -784,6 +804,7 @@ export default function App({ agentOptIn = false }) {
   const price = moneyParts(r.recommendedPrice)
 
   return (
+    <SyncedContext.Provider value={sync.active}>
     <CurrencyContext.Provider value={currencyCtx}>
       {/* Hidden until focused with Tab: lets keyboard users jump past the
           sidebar (nine stops) straight to the screen. Web Interface Guidelines. */}
@@ -844,7 +865,7 @@ export default function App({ agentOptIn = false }) {
             <span className="tab-label">{t('nav.plans')}</span>
           </button>
           {/* Only for those who turned it on: nobody else ever calls 127.0.0.1. */}
-          {agentOn && (
+          {printersOn() && (
             <button
               type="button"
               className={`tab ${view === 'printers' ? 'active' : ''}`}
@@ -909,9 +930,11 @@ export default function App({ agentOptIn = false }) {
       {/* agentOn is checked again here: if the tab was hidden, the screen goes too. */}
       {view === 'account' && cloudOn ? (
         <>
-          <Account />
+          <Account account={cloud} sync={sync} onGoToPlans={() => setView('plans')} />
           <div className="wrap wrap-foot"><SiteFooter /></div>
         </>
+      ) : view === 'orders' && operator ? (
+        <OperatorQueue cloud={cloud} />
       ) : view === 'orders' ? (
         <>
           <Orders
@@ -942,17 +965,20 @@ export default function App({ agentOptIn = false }) {
         </>
       ) : view === 'plans' ? (
         <>
-          <Plans />
+          <Plans cloud={cloud} onGoToAccount={() => setView('account')} />
           <div className="wrap wrap-foot"><SiteFooter /></div>
         </>
       ) : view === 'printers' && agentOn ? (
         <Printers onTurnOff={turnOffAgent} />
+      ) : view === 'printers' && cloud.ready ? (
+        <CloudFleet cloud={cloud} onGoToAccount={() => setView('account')} />
       ) : view === 'quote' ? (
         <CustomerQuote
           quotes={quoteParts}
           currency={currency}
           rate={rates[currency] || 1}
           onBack={() => setView('history')}
+          cloud={cloud}
         />
       ) : view === 'report' ? (
         <Report
@@ -967,6 +993,7 @@ export default function App({ agentOptIn = false }) {
           <h1>{t('history.title')}</h1>
           {/* Above the list, so it's seen; renders nothing unless a backup is due. */}
           <BackupReminder quotes={savedQuotes} lastBackupAt={lastBackupAt} onBackup={backupNow} />
+          {cloud.finance && <QuoteLinks cloud={cloud} quotes={savedQuotes} onCreateOrder={parts => { setOrdersPreset(parts); openOrders(null) }} />}
           <History
             quotes={savedQuotes}
             formatMoney={formatMoney}
@@ -1290,5 +1317,6 @@ export default function App({ agentOptIn = false }) {
       </div>
       )}
     </CurrencyContext.Provider>
+    </SyncedContext.Provider>
   )
 }

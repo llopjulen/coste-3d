@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import DocLangSelect from './DocLangSelect.jsx'
+import QuoteSheet from './QuoteSheet.jsx'
+import ShareQuote from './ShareQuote.jsx'
 import { useI18n } from './i18n/context.js'
 import { translatorFor } from './i18n/dicts.js'
-import { currencySymbol, fmtLongDay, fmtMoney, fmtNumber } from './i18n/format.js'
-import { ACCENTS, FONTS, STYLES, inkOf, quoteStyleOf, textOn } from './quoteStyle.js'
+import { currencySymbol } from './i18n/format.js'
+import { ACCENTS, FONTS, STYLES, quoteStyleOf, textOn } from './quoteStyle.js'
 
 /* ==================================================================
    CUSTOMER QUOTE — the document you send to a client.
@@ -65,7 +67,9 @@ async function shrinkImage(file) {
   }
 }
 
-export default function CustomerQuote({ quotes, currency, rate, onBack }) {
+// cloud: useCloud's answer. With a workshop on a plan, the quote can be sent as
+// a link and the "made with layercents" line goes away.
+export default function CustomerQuote({ quotes, currency, rate, onBack, cloud }) {
   // `t` speaks the language of the screen (the form); `doc` speaks the language
   // of the SHEET the client reads, which starts the same but can be changed:
   // you can work in Spanish and send the quote in English.
@@ -120,8 +124,6 @@ export default function CustomerQuote({ quotes, currency, rate, onBack }) {
   // Every amount is rounded to the cent BEFORE adding, so the lines on
   // the sheet always add up exactly to the total the client reads.
   const cents = (eur) => Math.round(eur * rate * 100)
-  // In the language of the document: "12.50 EUR" or "12,50 EUR". The cents stay integers; only the text changes.
-  const money = (c) => fmtMoney(doc.locale, c / 100, currency)
   const lineCents = (l) => l.qty * cents(l.unitPrice)
   const subtotal = lines.reduce((sum, l) => sum + lineCents(l), 0)
   const shippingCents = cents(shipping)
@@ -131,7 +133,18 @@ export default function CustomerQuote({ quotes, currency, rate, onBack }) {
 
   const today = new Date()
   const validUntil = new Date(today.getTime() + Math.max(Number(business.validDays) || 0, 0) * DAY)
-  const fmtDate = dt => fmtLongDay(doc.locale, dt)
+
+  /* Everything the client sees, and nothing else: no costs, margins or hours.
+     The sheet below is drawn from this object, and the shared link sends this
+     same object, so the two can't differ. */
+  const sheet = {
+    v: 1, lang: docLang, currency, number, client, date: today.toISOString(), brand: !cloud?.hasPlan,
+    business: { name: business.name, contact: business.contact, logo: business.logo, notes: business.notes },
+    look,
+    lines: lines.map(l => ({ name: l.name, qty: l.qty, unit: cents(l.unitPrice) })),
+    subtotal, shipping: shippingCents, taxRate, tax, total,
+    ...(Number(business.validDays) > 0 && { validUntil: validUntil.toISOString() }),
+  }
 
   // The PDF takes its file name from the page title: "Quote 2026-004 Ana".
   useEffect(() => {
@@ -155,6 +168,7 @@ export default function CustomerQuote({ quotes, currency, rate, onBack }) {
       <div className="report-actions no-print">
         <button type="button" className="controls" onClick={onBack}>← {t('doc.back')}</button>
         <button type="button" className="controls primary" onClick={savePdf} disabled={lines.length === 0}>{t('doc.savePdf')}</button>
+        {cloud?.finance && <ShareQuote cloud={cloud} sheet={sheet} quoteIds={lines.map(l => l.id)} disabled={lines.length === 0} />}
         <DocLangSelect value={docLang} onChange={setDocLang} />
         {/* Only until the first quote has gone out (the counter is still at 1):
             after that the person knows what the print dialog is for. */}
@@ -347,77 +361,7 @@ export default function CustomerQuote({ quotes, currency, rate, onBack }) {
         </section>
       </div>
 
-      {/* ---------------- The sheet that becomes the PDF ---------------- */}
-      {/* The look is applied with three CSS variables: the accent for fills,
-          an ink version of it that is always readable on white, and the text
-          colour that goes on top of the accent (the "band" header). */}
-      <article
-        className={`report quote-doc look-${look.style} font-${look.font}`}
-        lang={doc.lang}
-        style={{ '--acento': look.accent, '--acento-tinta': inkOf(look.accent), '--sobre-acento': textOn(look.accent) }}
-      >
-        <header className="quote-top">
-          <div className="quote-from">
-            {business.logo && <img className="quote-logo" src={business.logo} alt={business.name || 'Logo'} />}
-            {business.name && <div className="quote-business">{business.name}</div>}
-            {business.contact && <div className="quote-contact">{business.contact}</div>}
-          </div>
-          <div className="quote-title">
-            <h1>{doc.t('quote.doc.title')}</h1>
-            <dl>
-              <dt>{doc.t('quote.doc.no')}</dt><dd>{number}</dd>
-              <dt>{doc.t('quote.doc.date')}</dt><dd>{fmtDate(today)}</dd>
-              {Number(business.validDays) > 0 && <><dt>{doc.t('quote.doc.validUntil')}</dt><dd>{fmtDate(validUntil)}</dd></>}
-            </dl>
-          </div>
-        </header>
-
-        {client && (
-          <div className="quote-to">
-            <div className="label">{doc.t('quote.doc.for')}</div>
-            <div className="name">{client}</div>
-          </div>
-        )}
-
-        <div className="table-scroll quote-lines">
-          <table className="report-table">
-            <thead>
-              <tr>
-                <th>{doc.t('quote.col.item')}</th>
-                <th className="num">{doc.t('quote.col.qty')}</th>
-                <th className="num">{doc.t('quote.col.unit')}</th>
-                <th className="num">{doc.t('quote.col.total')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map(line => (
-                <tr key={line.id}>
-                  <td className="strong">{line.name}</td>
-                  <td className="num">{line.qty}</td>
-                  <td className="num">{money(cents(line.unitPrice))}</td>
-                  <td className="num">{money(lineCents(line))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <dl className="quote-totals">
-          <dt>{doc.t('quote.doc.subtotal')}</dt><dd>{money(subtotal)}</dd>
-          {shippingCents > 0 && <><dt>{doc.t('quote.doc.shipping')}</dt><dd>{money(shippingCents)}</dd></>}
-          {taxRate > 0 && <><dt>{doc.t('quote.doc.tax', { rate: fmtNumber(doc.locale, taxRate, 2) })}</dt><dd>{money(tax)}</dd></>}
-          <dt className="grand">{doc.t('quote.doc.total')}</dt><dd className="grand">{money(total)}</dd>
-        </dl>
-
-        {business.notes && (
-          <section className="quote-notes">
-            <h2>{doc.t('quote.doc.notes')}</h2>
-            <p>{business.notes}</p>
-          </section>
-        )}
-
-        <footer className="report-foot">{doc.t('quote.doc.footer')}</footer>
-      </article>
+      <QuoteSheet sheet={sheet} />
       </div>
     </div>
   )

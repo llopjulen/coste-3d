@@ -26,13 +26,13 @@ Conclusión para el orden: **Bambu primero** (la más vendida, y la que tiene Ju
 |---|---|---|---|---|---|---|---|
 | **Bambu Lab**: A1, A1 mini, P1P, P1S, P2S, X1C, X1E, H2D, H2S, H2C, X2D, A2L | MQTT 3.1.1 sobre TLS | 8883 | usuario `bblp`, contraseña = código de acceso LAN, y el número de serie | **Sí** (lectura permitida) | No, en local | Del 3MF por FTPS (puerto 990); puede necesitar Developer Mode | `bambu` (PR de hoy) |
 | **Klipper + Moonraker**: Creality K2 / K2 Plus / K2 Pro, K1 con Moonraker, Elegoo Neptune 4, Qidi, Sovol, Voron, Anycubic con Rinkhals | HTTP + JSON (también WebSocket) | 7125 | ninguna en red de confianza, o `X-Api-Key` | Sí | **Sí**: `/server/history/list` | Longitud en mm (pasar a gramos) | `moonraker` (hecho, falta probarlo en una impresora real) |
-| **Prusa**: MK4/MK4S, MK3.9, MK3.5, Core One, XL, MINI+; MK3S con PrusaLink en una Raspberry Pi | HTTP REST (PrusaLink) | 80 | usuario `maker` + contraseña de la pantalla | Sí | No, en local | De los metadatos del G-code | `prusalink` |
-| **Creality sin root**: K1, K1C, K1 Max, Ender-3 V3, Hi | WebSocket con JSON | 9999 | ninguna | Sí | No | Longitud usada | `creality-ws` (si alguien lo pide) |
-| **Elegoo Centauri Carbon** y resina (Saturn, Mars) | SDCP 3.0 sobre WebSocket | 3030 | ninguna | Sí | No | Solo total | `sdcp` (si alguien lo pide) |
-| **Elegoo Centauri Carbon 2** | MQTT en modo LAN | 1883 | modo LAN activado | Sí | No | Solo total | `sdcp` |
+| **Prusa**: MK4/MK4S, MK3.9, MK3.5, Core One, XL, MINI+; MK3S con PrusaLink en una Raspberry Pi | HTTP REST (PrusaLink) | 80 | usuario `maker` + contraseña de la pantalla | Sí | No, en local | De los metadatos del G-code | `prusalink` (hecho, sin probar en una real) |
+| **Creality sin root**: K1, K1C, K1 Max, Ender-3 V3, Hi | WebSocket con JSON | 9999 | ninguna | Sí | No | Longitud usada | `creality` (hecho, sin probar en una real) |
+| **Elegoo Centauri Carbon** y resina (Saturn, Mars) | SDCP 3.0 sobre WebSocket | 3030 | ninguna | Sí | No | Solo total | `elegoo` (hecho, sin probar en una real) |
+| **Elegoo Centauri Carbon 2** | MQTT en modo LAN | 1883 | modo LAN activado | Sí | No | Solo total | no hecho: es otro protocolo |
 | **Anycubic Kobra 3 / S1** | MQTT local en modo LAN (ingeniería inversa) | — | sin documentar | Sí, con integraciones de la comunidad | No | — | más adelante |
-| **Flashforge Adventurer 5M / 5M Pro / AD5X** | HTTP (+ protocolo TCP antiguo) | 8898 (+ 8899) | número de serie + "check code" | Sí | No | — | más adelante |
-| **Cualquier impresora con OctoPrint** (Ender-3 antiguas, etc.) | HTTP REST | 80 o 5000 | `X-Api-Key` | Sí | Con plugins | Estimación del laminador | `octoprint` (fácil, si alguien lo pide) |
+| **Flashforge**: Adventurer 3, 4, 5M; Creator, Guider | TCP con comandos de texto | 8899 (las 5M también HTTP en el 8898) | ninguna en el 8899 | Sí | No | — | `flashforge` (hecho, sin probar en una real) |
+| **Cualquier impresora con OctoPrint** (Ender-3 antiguas, etc.) | HTTP REST | 80 o 5000 | `X-Api-Key` | Sí | Con plugins | Estimación del laminador | `octoprint` (hecho, sin probar en uno real) |
 
 "¿Leer estado en modo normal?" significa: sin poner la impresora en un modo especial que le quite funciones a su dueño. Es la pregunta clave, porque a un taller no le vamos a pedir que pierda la app del móvil para usar layercents.
 
@@ -197,7 +197,7 @@ Las credenciales (códigos de acceso, claves) **nunca salen del agente**: ni a l
 
 ## Para que lo use alguien que no programa
 
-Hoy el agente se arranca con `npm run agent` dentro del proyecto: hace falta Node y el código. Para un taller como Inelme hay que darle un instalable. Opciones, de menos a más trabajo:
+Desde el 2026-12-21 el agente se descarga en un solo archivo, `layercents.com/layercents-agent.mjs`, y se arranca con `node layercents-agent.mjs` (lo genera `scripts/build-agent.js` en cada build). Hace falta Node, pero no el proyecto. El paso siguiente es un programa que no pida ni Node. Opciones, de menos a más trabajo:
 
 1. **Un ejecutable de un solo archivo** con las "Single Executable Applications" de Node: un `.exe` o binario por sistema, sin instalar Node. Lo más ligero.
 2. **Docker**, para quien tiene un servidor o Home Assistant.
@@ -213,11 +213,25 @@ Lo que cuesta dinero: en macOS, un programa sin **firmar y notarizar** con una c
 4. Registro de trabajos de Bambu (inicio, fin, fallo) en un JSON en disco.
 5. Gramos reales de Bambu: el 3MF por FTPS, si la prueba en la P1S dice que se puede sin Developer Mode; si no, el plan B de arrastrar el 3MF.
 6. Driver Moonraker: estado y el historial que ya trae (cubre Creality K2/K1 con Moonraker, Elegoo Neptune 4, Qidi, Sovol, Voron). Hecho; falta probarlo en una impresora real.
-7. Driver PrusaLink.
+7. Driver PrusaLink. Hecho el 2026-12-21, sin probar en una impresora real.
 8. Pestaña Printers con historial, tasa de fallos y tiempo medio. Hecho (`src/jobStats.js` y el panel «Print history»).
 9. "Use real data" en la calculadora.
 
-Creality por el 9999, Elegoo, Anycubic, Flashforge y OctoPrint: cuando alguien que los tenga lo pida, y con esa persona probándolo.
+10. Creality por el 9999, Elegoo (SDCP), Flashforge (TCP 8899) y OctoPrint. Hecho el 2026-12-21, sin probar en una impresora real.
+11. Subir el estado a la nube (`npm run agent -- link`). Hecho el 2026-12-21.
+
+Quedan fuera: Anycubic Kobra 3/S1 (sin documentar; con Rinkhals entran como Klipper) y Elegoo Centauri Carbon 2.
+
+### Qué probar con cada marca nueva
+
+Los drivers nuevos están escritos a partir de la documentación de cada fabricante o del código de una integración que ya funciona (cada archivo dice cuál), y probados contra impresoras de mentira que contestan lo mismo. Eso no garantiza una impresora de verdad. Con alguien que tenga una:
+
+1. `add`: conecta y dice el estado correcto.
+2. Durante una impresión: nombre, capa, porcentaje y minutos cuadran con la pantalla de la impresora.
+3. Pausar desde la impresora: sale «En pausa». Cancelar: sale «Cancelada».
+4. Al terminar bien: «Terminada», y aparece en el historial con el tiempo real.
+5. Apagarla del enchufe: en menos de medio minuto sale sin conexión; al encenderla vuelve sola.
+6. La aplicación del fabricante sigue funcionando a la vez (importante en Flashforge, que admite pocas conexiones).
 
 ## Probar sin impresora: modo demo
 

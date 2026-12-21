@@ -58,6 +58,11 @@ export const KEYS = {
   // Per-device too, also left out of backups: whether this browser shows
   // the Printers tab (agent.js). Another computer may not run the agent.
   agentEnabled: 'agentEnabled',
+  // The cloud (src/cloud/), per device as well: which workshop this browser
+  // syncs with and how each quote was last time, and an invitation waiting
+  // for the person to sign in.
+  cloudSync: 'cloudSync',
+  cloudInvite: 'cloudInvite',
 }
 
 // A real backup weighs a few hundred KB (the logo is the biggest thing in

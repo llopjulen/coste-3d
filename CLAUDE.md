@@ -93,11 +93,11 @@ Investigación por marca, protocolos, puertos y orden en docs/IMPRESORAS.md: lé
 4. Registro de trabajos de Bambu (inicio, fin, fallo) en un JSON en disco: la impresora no guarda historial. (Hecho en el PR `feature/agent-job-log`: agent/jobs.js, `GET /jobs`, `PROTOCOL` 3. Falta probarlo con la P1S: checklist en docs/IMPRESORAS.md.)
 5. Gramos reales de Bambu: el 3MF por FTPS, leído con `parseSliceInfo` de src/slicerFile.js. Probado el 2026-11-08: FTPS funciona en la P1S en modo normal (sin Developer Mode), así que se construye por FTPS.
 6. Driver Moonraker (Klipper): estado e historial, que ya trae (Creality K2/K1 con Moonraker, Elegoo Neptune 4, Qidi, Sovol, Voron). Hecho en el PR `feature/agent-moonraker` (`PROTOCOL` 4); falta probarlo en una impresora real: alguien con una Klipper, checklist en docs/IMPRESORAS.md.
-7. Driver PrusaLink.
+7. Drivers de PrusaLink, OctoPrint, Creality (WebSocket 9999), Elegoo (SDCP) y Flashforge (TCP 8899). Hechos el 2026-12-21 (`PROTOCOL` 5, agent/drivers/, base común en common.js) contra impresoras de mentira; falta cada uno en una real: checklist en docs/IMPRESORAS.md. El agente se descarga como un solo archivo (scripts/build-agent.js) y `link` sube el estado a la nube (agent/cloud.js).
 8. Pestaña Printers: historial, tasa de fallos y tiempo medio. (Hecho en el PR `feature/printers-history`: src/jobStats.js y el panel «Print history». Con datos de la Bambu y de Klipper cuando se prueben.)
 9. "Use real data" en la calculadora. (Hecho en el PR `feature/use-real-data`: src/RealData.jsx; solo con el agente activado y con al menos 5 impresiones terminadas. Falta verlo con datos reales de la P1S.)
 Modo demo (2026-11-04): `npm run agent -- demo` arranca el agente con dos impresoras simuladas y trabajos de ejemplo (agent/demo.js), para ver todo funcionando sin impresora. No sustituye a la prueba con la P1S.
-Creality por WebSocket 9999, Elegoo SDCP, Anycubic, Flashforge y OctoPrint: solo cuando lo pida alguien que pueda probarlo.
+Anycubic (Kobra 3, S1) y Elegoo Centauri Carbon 2: solo cuando lo pida alguien que pueda probarlo.
 
 ## Pendiente, por orden
 Plan acordado tras analizar la competencia (MakerQuote, 3DPCC, CraftersQuote): una función cada vez, cada una con su post en Reddit.

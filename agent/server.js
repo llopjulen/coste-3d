@@ -3,6 +3,7 @@
 
      npm run agent              starts the agent
      npm run agent -- add       adds a printer (and list, remove: setup.js)
+     npm run agent -- link      sends their state to your layercents account (cloud.js)
      npm run agent -- demo      starts it with two simulated printers (demo.js)
 
    Starting means: read the printers from ~/.layercents/printers.json,
@@ -13,6 +14,7 @@ import { createHandler, VERSION } from './handler.js'
 import { configPath, readConfig } from './config.js'
 import { createPrinters } from './printers.js'
 import { openJobLog } from './jobs.js'
+import { createUploader, readLink } from './cloud.js'
 
 // 127.0.0.1 and never 0.0.0.0: the agent only answers this same
 // computer. On every network interface, anyone on the same Wi-Fi could
@@ -63,6 +65,10 @@ async function startAgent({ configured: given, drivers, onExit = async () => {},
   const jobs = await openJobLog({ log, ...(now ? { now } : {}) })
   const printers = createPrinters(configured, { log, jobLog: jobs, ...(drivers ? { drivers } : {}) })
   const server = createServer(createHandler({ printers, jobs }))
+  // Only if this computer was linked to an account; never in the demo, whose
+  // printers are invented (its throwaway folder has no link).
+  const link = await readLink()
+  const uploader = link && configured.length > 0 ? createUploader(link, { printers, jobs, log }) : null
 
   // The usual way to fail: a second copy of the agent is already running.
   // A clear message beats Node's stack trace.
@@ -81,12 +87,14 @@ async function startAgent({ configured: given, drivers, onExit = async () => {},
     else console.log(`Connecting to ${configured.length} printer${configured.length === 1 ? '' : 's'}: ${configured.map(p => p.name).join(', ')}`)
     console.log('Open layercents.com/?agent and the Printers tab. Ctrl+C to stop.')
     printers.start()
+    uploader?.start()
   })
 
   // Ctrl+C sends SIGINT: say goodbye to each printer (MQTT DISCONNECT),
   // let open requests finish, then exit.
   process.on('SIGINT', () => {
     console.log('\nStopping the layercents agent…')
+    uploader?.stop()
     printers.stop()
     // The job log writes in the background: wait until the last write is on disk.
     jobs.flush().then(onExit).finally(() => server.close(() => process.exit(0)))
