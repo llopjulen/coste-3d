@@ -47,6 +47,14 @@ const PATHS = {
       <path d="M4 8l8 4 8-4M12 12v8" />
     </>
   ),
+  // Inventario: una bobina de frente
+  inventory: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M12 6.5a5.5 5.5 0 0 1 5.5 5.5M12 17.5A5.5 5.5 0 0 1 6.5 12" />
+    </>
+  ),
   // Planes: una etiqueta de precio
   plans: (
     <>

@@ -85,6 +85,10 @@ Es una SPA (single-page application) de React 19 compilada con Vite 8, sin backe
 | `public/` | Se copia tal cual a la web: `CNAME` (el dominio para GitHub Pages: no se borra), iconos e imagen para compartir, y para los buscadores `robots.txt`. El `sitemap.xml` ya no está aquí: lo genera `scripts/prerender.js` en cada build. |
 | `scripts/prerender.js` | Tras `vite build`, escribe una página HTML por idioma (`dist/es/`, `dist/fr/`) con `hreflang` y el sitemap. Sin dependencias; falla si un patrón de `index.html` deja de coincidir. Tests en `scripts/prerender.test.js`. |
 | `screenshots/` | Capturas del README. |
+| `src/spools.js` | Inventario de filamento: validación, lo que queda (`remaining`), lo comprometido, `runsOutBefore`, `reconcile` (movimientos que faltan para cuadrar con los pedidos) y pesar. Funciones puras; tests en `spools.test.js`. |
+| `src/spoolsStore.js` | Adaptador local de las bobinas. Claves `spools`, `spoolMovements` y `spoolCounter`, todas en la copia de seguridad. |
+| `src/useSpools.js` | El inventario en pantalla; cuando cambian los pedidos, llama a `reconcile`. |
+| `src/Inventory.jsx` | La pestaña Inventario (`?view=inventory&spool=<id>`): lista por material, ficha con «Pesar» y formulario. |
 | `agent/server.js` | Arranque del agente local. `npm run agent`: lee las impresoras, se conecta a ellas y abre el puerto 31415 solo en `127.0.0.1`. `npm run agent -- add / list / remove / link / unlink / probe-ftps`: pasa a `setup.js`. |
 | `agent/setup.js` | Comandos de terminal para añadir, listar y quitar impresoras. `add` pide IP, número de serie y código de acceso, los prueba (`probeBambu`) y los guarda. |
 | `agent/config.js` | Lee y guarda la lista de impresoras en `~/.layercents/printers.json` (fuera del proyecto, permisos 600) y valida cada campo al cargarla. |

@@ -2,6 +2,19 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-21, Inventario de filamento
+- Archivo y sitio: src/spools.js, src/spoolsStore.js, src/useSpools.js, src/Inventory.jsx (nuevos); src/orders.js (`filaments` en las líneas), src/calculate.js (`normalizeExtras`), src/backup.js, src/route.js, src/App.jsx (`SpoolPicker`, aviso de falta y pestaña), i18n.
+- Qué cambió: pestaña Inventario con tus bobinas. En la calculadora eliges la bobina, se rellenan su precio y su peso, y avisa si no llega para el pedido. Los pedidos reservan los gramos y los descuentan al pasar a «Listo». Pesar la bobina corrige lo que queda.
+- Por qué:
+  - **Conciliar en vez de reaccionar.** Escribir un descuento al ver el cambio a «Listo» obliga a pensar cada camino: volver atrás, cancelar, editar la línea, restaurar una copia. `reconcile` compara lo que debería haberse gastado con lo que consta y apunta la diferencia. Repetirlo no hace nada.
+  - **Lo que queda no se guarda, se suma.** Un campo `remaining` podría contradecir a los movimientos.
+  - **Los pedidos cargando no son «cero pedidos»:** hasta que llegan, el inventario recibe `null` y no toca nada.
+  - **Quitar la bobina borra la clave, no la pone a `null`:** la copia de seguridad descarta los `null`, y al fusionar tomaría el mismo presupuesto por dos distintos.
+  - **Con la nube encendida la pestaña no sale**, porque la base de datos aún no guarda qué bobina usa cada línea. Mejor que no esté a que esté mal.
+- Concepto nuevo: conciliación (*reconciliation*). Se describe el estado deseado y se calcula qué falta para llegar a él, en vez de encadenar cambios. Es como funciona React con el DOM: `falta = deseado − actual`.
+- De la carrera: Bases de datos: no guardar datos derivados. Sistemas distribuidos: operaciones idempotentes. Ingeniería del Software: funciones puras y adaptador.
+- Cómo probarlo: en Inventario, crea una bobina de 300 g. En la calculadora elígela y pon 7 unidades de 45 g: avisa de que no llega. Pon 4, guarda, crea el pedido y pásalo a «Listo»: quedan 104 g. Vuelve a «Imprimiendo»: 300 g otra vez.
+
 ### 2026-12-21, La interfaz, en cristal
 - Archivo y sitio: src/glass.css (nuevo), src/main.jsx (lo importa después de index.css), src/App.jsx (el `<nav>` va dentro de `.tabs-glass`), src/index.css (`.columns` en una columna), DESIGN.md, CLAUDE.md.
 - Qué cambió: la barra lateral flota separada de los bordes; en el móvil las pestañas son una cápsula que se queda arriba y el precio otra abajo; botones y selectores son cápsulas con canto de luz; las hojas nacen con un pequeño rebote. De paso se arregla un fallo que ya estaba: en una tableta cada panel de la calculadora salía de un ancho distinto.

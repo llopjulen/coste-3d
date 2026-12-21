@@ -1600,3 +1600,15 @@ html{-webkit-tap-highlight-color:transparent}
 .shared-print{justify-self:center;margin-top:8px}
 @media print{.shared{max-width:none;padding:0}}
 .shared-answer .text-input{background:var(--panel);border:1px solid var(--borde);padding:11px 12px}
+
+/* Inventario (2026-12-21): las filas de Pedidos con el color del filamento delante. */
+.inv-group{margin-top:22px}
+.inv-group .order-list{margin-top:0}
+.spool-row{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"dot main side";align-items:center}
+.spool-dot{display:inline-block;width:18px;height:18px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--borde-fuerte)}
+.sheet h2 .spool-dot{vertical-align:-3px;margin-right:4px}
+.spool-moves{list-style:none}
+.sheet-row .loss{color:var(--rojo)}
+.sheet-row input.spool-color{width:44px;height:30px;padding:2px}
+.sheet-row input.spool-check{width:20px;height:20px;accent-color:var(--oro)}
+.spool-lack{padding:10px 0;font-size:.88rem;line-height:1.5;color:var(--rojo);text-wrap:pretty}

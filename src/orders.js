@@ -13,7 +13,7 @@
      customerId: string | null   -> customers.js
      customerName: string        the client's name WHEN the order was made
      status:    'pending' | 'printing' | 'ready' | 'delivered' | 'cancelled'
-     lines:     [{ id, quoteId|null, name, qty, unitPrice, unitCost, hours|null }]
+     lines:     [{ id, quoteId|null, name, qty, unitPrice, unitCost, hours|null, filaments? }]
      shipping, discount, fees:   numbers ≥ 0 (fees: platform / payment)
      channel:   string ("Etsy", "Wallapop", "Direct"…)
      payments:  [{ id, amount, method, at: 'YYYY-MM-DD', note }]
@@ -38,6 +38,8 @@
 
    Pure functions only: no React, no storage (ordersStore.js does that).
 ================================================================== */
+
+import { filamentsOf } from './spools.js'
 
 export const ORDER_STATUSES = ['pending', 'printing', 'ready', 'delivered', 'cancelled']
 // The ones still in the workshop: they need printer time and appear in the queue.
@@ -75,6 +77,17 @@ export const formatOrderNumber = n => `#${String(n).padStart(4, '0')}`
    Lines
 ------------------------------------------------------------------ */
 
+/* Which spools ONE part of the line uses: [{ spoolId, label, grams }]
+   (spools.js). Optional, and only kept if some filament has a spool: a line
+   without it reserves and discounts nothing. */
+function withFilaments(raw) {
+  const list = (Array.isArray(raw) ? raw : [])
+    .filter(f => isPlain(f) && finite(f.grams) && f.grams > 0 && f.grams < 1_000_000)
+    .slice(0, 8)
+    .map(f => ({ spoolId: isId(f.spoolId) ? f.spoolId : null, label: text(f.label, 40), grams: f.grams }))
+  return list.some(f => f.spoolId) ? { filaments: list } : {}
+}
+
 /* A saved quote -> an order line, priced as the quote was. `hours` is
    printer time per GOOD part, failed prints included (÷ (1 − failure
    rate)), the same rule as capacity() and the print queue. */
@@ -90,6 +103,8 @@ export function lineFromQuote(q, qty) {
     unitPrice: money(q?.price),
     unitCost: money(q?.cost),
     hours: finite(i?.hours) && i.hours > 0 ? i.hours / ok : null,
+    // Copied like the price: editing the quote later doesn't change the order.
+    ...withFilaments(filamentsOf(i)),
   }
 }
 
@@ -110,6 +125,7 @@ function sanitizeLine(raw) {
     unitPrice: money(raw.unitPrice),
     unitCost: money(raw.unitCost),
     hours: finite(raw.hours) && raw.hours > 0 ? raw.hours : null,
+    ...withFilaments(raw.filaments),
   }
 }
 

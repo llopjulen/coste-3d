@@ -19,6 +19,7 @@ import { FONTS, STYLES, isHexColor } from './quoteStyle.js'
 import { EVENTS_KEY, mergeEvents, readEvents, sanitizeEvents } from './calendarEvents.js'
 import { mergeOrders, sanitizeOrders } from './orders.js'
 import { mergeCustomers, sanitizeCustomers } from './customers.js'
+import { mergeMovements, mergeSpools, sanitizeMovements, sanitizeSpools } from './spools.js'
 
 
 // Bump ONLY for breaking changes (a key renamed or removed, a value that
@@ -52,6 +53,9 @@ export const KEYS = {
   orders: 'orders',
   customers: 'customers',
   orderCounter: 'orderCounter',
+  spools: 'spools',
+  spoolMovements: 'spoolMovements',
+  spoolCounter: 'spoolCounter',
   // Per-device bookkeeping, deliberately NOT inside the backup: it says
   // when THIS browser was last backed up, which is meaningless elsewhere.
   lastBackup: 'lastBackupAt',
@@ -164,7 +168,9 @@ export function sanitizeQuote(raw) {
       // lists of extra filaments and other costs: each is cleaned by its own function.
       const extras = key === 'inputs' ? q[key].extraFilaments : undefined
       const costs = key === 'inputs' ? q[key].extraCosts : undefined
+      const spoolId = key === 'inputs' ? q[key].spoolId : undefined
       q[key] = numericRecord(q[key])
+      if (typeof spoolId === 'string' && /^[\w-]{1,64}$/.test(spoolId)) q[key].spoolId = spoolId
       if (Array.isArray(extras)) q[key].extraFilaments = normalizeExtras(extras)
       if (Array.isArray(costs)) q[key].extraCosts = normalizeExtraCosts(costs)
     } else delete q[key]
@@ -238,7 +244,7 @@ export function sanitizeSetup(raw) {
 
 /* The backup object. `exportedAt` lets the restore screen (and the
    person, opening the file) tell two backups apart. */
-export function buildBackup({ quotes, business, counter, setup, events, orders, customers, orderCounter, now = new Date() }) {
+export function buildBackup({ quotes, business, counter, setup, events, orders, customers, orderCounter, spools, movements, spoolCounter, now = new Date() }) {
   return {
     app: APP_ID,
     kind: KIND,
@@ -255,6 +261,9 @@ export function buildBackup({ quotes, business, counter, setup, events, orders, 
       orders: orders?.length ? orders : null,
       customers: customers?.length ? customers : null,
       orderCounter: orderCounter ?? null,
+      spools: spools?.length ? spools : null,
+      spoolMovements: movements?.length ? movements : null,
+      spoolCounter: spoolCounter ?? null,
     },
   }
 }
@@ -330,6 +339,9 @@ export function parseBackup(text) {
     orders: data.orders == null ? null : sanitizeOrders(data.orders),
     customers: data.customers == null ? null : sanitizeCustomers(data.customers),
     orderCounter: data.orderCounter == null ? null : sanitizeCounter(data.orderCounter),
+    spools: data.spools == null ? null : sanitizeSpools(data.spools),
+    movements: data.spoolMovements == null ? null : sanitizeMovements(data.spoolMovements),
+    spoolCounter: data.spoolCounter == null ? null : sanitizeCounter(data.spoolCounter),
   }
 }
 
@@ -445,6 +457,10 @@ export function planRestore(current, backup, mode) {
       orders: backup.orders ?? current.orders ?? [],
       customers: backup.customers ?? current.customers ?? [],
       orderCounter: Math.max(current.orderCounter ?? 0, backup.orderCounter ?? 0) || null,
+      // Spools and movements go together: one without the other is a wrong stock.
+      spools: backup.spools ?? current.spools ?? [],
+      movements: backup.spools ? backup.movements ?? [] : current.movements ?? [],
+      spoolCounter: Math.max(current.spoolCounter ?? 0, backup.spoolCounter ?? 0) || null,
       counter,
       // After a replace, this browser holds exactly what's in the file.
       coveredByFile: true,
@@ -462,6 +478,9 @@ export function planRestore(current, backup, mode) {
     customers: mergeCustomers(current.customers ?? [], backup.customers ?? []),
     // Like the quote counter: the highest wins, order numbers never go back.
     orderCounter: Math.max(current.orderCounter ?? 0, backup.orderCounter ?? 0) || null,
+    spools: mergeSpools(current.spools ?? [], backup.spools ?? []),
+    movements: mergeMovements(current.movements ?? [], backup.movements ?? []),
+    spoolCounter: Math.max(current.spoolCounter ?? 0, backup.spoolCounter ?? 0) || null,
     counter,
     // Only if nothing here is missing from the file does that file count
     // as a backup of this browser (e.g. restoring the same file twice).
@@ -531,6 +550,9 @@ export function readSettings(storage = browserStorage()) {
     orders: sanitizeOrders(readJson(storage, KEYS.orders)),
     customers: sanitizeCustomers(readJson(storage, KEYS.customers)),
     orderCounter: sanitizeCounter(Number(readJson(storage, KEYS.orderCounter))),
+    spools: sanitizeSpools(readJson(storage, KEYS.spools)),
+    movements: sanitizeMovements(readJson(storage, KEYS.spoolMovements)),
+    spoolCounter: sanitizeCounter(Number(readJson(storage, KEYS.spoolCounter))),
   }
 }
 
@@ -538,7 +560,7 @@ export function readSettings(storage = browserStorage()) {
    enough to call while rendering). */
 export function hasStoredSettings(storage = browserStorage()) {
   try {
-    return [KEYS.business, KEYS.counter, KEYS.setup, KEYS.events, KEYS.orders, KEYS.customers].some(key => storage.getItem(key) !== null)
+    return [KEYS.business, KEYS.counter, KEYS.setup, KEYS.events, KEYS.orders, KEYS.customers, KEYS.spools].some(key => storage.getItem(key) !== null)
   } catch {
     return false
   }
@@ -661,6 +683,9 @@ export function applyRestore(backup, mode, currentQuotes, storage = browserStora
     [KEYS.orders]: plan.orders.length ? JSON.stringify(plan.orders) : null,
     [KEYS.customers]: plan.customers.length ? JSON.stringify(plan.customers) : null,
     [KEYS.orderCounter]: plan.orderCounter ? String(plan.orderCounter) : null,
+    [KEYS.spools]: plan.spools.length ? JSON.stringify(plan.spools) : null,
+    [KEYS.spoolMovements]: plan.movements.length ? JSON.stringify(plan.movements) : null,
+    [KEYS.spoolCounter]: plan.spoolCounter ? String(plan.spoolCounter) : null,
     // Only written when it changes; otherwise the key isn't touched at all.
     ...(lastBackupAt ? { [KEYS.lastBackup]: lastBackupAt } : {}),
   }, storage)
@@ -684,8 +709,7 @@ export function backupFileName(now) {
    (business, counter, setup), hands it to the browser as a download and
    records when. Returns that time as an ISO string. */
 export function downloadBackup(quotes, { storage = browserStorage(), now = new Date() } = {}) {
-  const { business, counter, setup, events, orders, customers, orderCounter } = readSettings(storage)
-  const backup = buildBackup({ quotes, business, counter, setup, events, orders, customers, orderCounter, now })
+  const backup = buildBackup({ quotes, ...readSettings(storage), now })
   // Indented so anyone can open it in a text editor and see their data;
   // the extra size is irrelevant at a few hundred KB.
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' })

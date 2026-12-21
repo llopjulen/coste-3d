@@ -6,6 +6,8 @@ Decidido con Julen el 2026-11-10:
 - **La bobina se enlaza con la calculadora.** Elegir una bobina en el presupuesto rellena su precio y su peso, y avisa si no queda bastante.
 - **Las etiquetas y su diseño los hace Julen.** Este modelo le deja un código corto y estable por bobina y una URL para el QR (ver «Etiquetas»).
 
+**Hecho el 2026-12-21:** los pasos 2 a 5, en local (src/spools.js, src/spoolsStore.js, src/useSpools.js, src/Inventory.jsx). **Falta** la parte de Supabase: mientras un taller tenga la nube encendida, la pestaña no sale, porque `order_lines` todavía no guarda los filamentos y el stock no descontaría nada. Hay que hacerla antes de vender el plan, o quien pague perdería una función que gratis sí tiene.
+
 Este documento es el punto de encuentro, como docs/PEDIDOS.md. Si algo tiene que cambiar, se cambia aquí primero.
 
 ## En qué mejora a la competencia
@@ -57,6 +59,7 @@ movement = {
 - `consume`: se crea al pasar un pedido a «Listo», uno por línea y bobina.
 - `reverse`: si el pedido vuelve atrás o se cancela después de «Listo», anula el `consume` con el signo contrario.
 - `adjust`: pesar la bobina o corregirla a mano. Al pesar, `grams = (bruto − tara) − lo que quedaba`.
+- **Se concilia, no se reacciona** (`reconcile` en src/spools.js): en vez de escribir un movimiento al ver «pasó a Listo», compara lo que cada pedido debería haber gastado con lo que dicen los movimientos y añade la diferencia. Sirve igual para volver atrás, cancelar, editar la línea después o restaurar una copia.
 - **Idempotencia:** para cada `(orderId, lineId, spoolId)`, la suma de `consume` y `reverse` solo puede ser el consumo de la línea o 0. Si se vuelve a ejecutar el mismo cambio de estado, no descuenta dos veces.
 
 Lo que cambia en otros modelos:
@@ -72,7 +75,7 @@ Derivados, que calcula `spools.js` con funciones puras:
 
 Límites, que la base de datos también tiene que imponer:
 - 500 bobinas por taller.
-- 5000 movimientos en local (alrededor de 600 KB de localStorage). Al pasar de ahí, los movimientos de más de 12 meses de cada bobina se compactan en un solo `adjust` con la nota «carry»: el stock no cambia y el historial reciente sigue completo.
+- 5000 movimientos en local (alrededor de 600 KB de localStorage). Al llegar ahí no se guarda ninguno más y se avisa. **Cambiado el 2026-12-21:** la idea era compactar los de más de 12 meses en un solo `adjust`, pero borra a qué pedido iba cada gramo, y `reconcile` volvería a descontar los pedidos viejos.
 - Textos: material 30, marca 40, color 40, ubicación 60, notas 1000, nota de movimiento 120.
 
 ## El contrato del adaptador (src/spoolsStore.js)
