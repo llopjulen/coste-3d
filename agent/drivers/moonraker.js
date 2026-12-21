@@ -51,11 +51,11 @@ const OBJECTS = 'print_stats&display_status&virtual_sdcard&extruder&heater_bed'
 /* GET a URL and return its parsed JSON. Every failure is a coded error
    (see explain), and none of their messages contains the address.
    `fetch` is built into Node 18+, so there is no dependency. */
-export async function getJson(url, { apiKey = null, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+export async function getJson(url, { apiKey = null, headers = {}, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   let res
   try {
     res = await fetch(url, {
-      headers: { Accept: 'application/json', ...(apiKey ? { 'X-Api-Key': apiKey } : {}) },
+      headers: { Accept: 'application/json', ...headers, ...(apiKey ? { 'X-Api-Key': apiKey } : {}) },
       // 'manual': a 3xx comes back as a 3xx instead of being followed.
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),

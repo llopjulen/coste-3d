@@ -48,6 +48,20 @@ export const isValidHost = host => typeof host === 'string' && (net.isIP(host) !
 // safe there; real ones are 32 hex characters.
 const API_KEY_RE = /^[A-Za-z0-9_.~-]{8,128}$/
 
+// Goes into a Digest header between quotes: no quotes, backslashes or line breaks.
+const PASSWORD_RE = /^[^"\\\r\n]{4,64}$/
+
+/* A brand with a usual port and maybe a secret. `secret` gives the fields to
+   keep, or a text saying what is wrong. */
+function withPort(usual, secret) {
+  return (p, model) => {
+    const port = p.port ?? usual
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return { reason: 'port must be a number between 1 and 65535' }
+    const more = secret(p)
+    return typeof more === 'string' ? { reason: more } : { fields: { model, port, ...more } }
+  }
+}
+
 // The brands the agent has a driver for. Each one checks only its own fields;
 // the checks every printer shares (id, name, host) run first.
 const BRAND_CHECKS = {
@@ -64,6 +78,12 @@ const BRAND_CHECKS = {
     if (p.apiKey != null && (typeof p.apiKey !== 'string' || !API_KEY_RE.test(p.apiKey))) return { reason: 'API key has characters that are not allowed' }
     return { fields: { model, port, apiKey: p.apiKey ?? null } }
   },
+  prusalink: withPort(80, p => (typeof p.password === 'string' && PASSWORD_RE.test(p.password) ? { password: p.password } : 'the PrusaLink password is missing or has odd characters')),
+  octoprint: withPort(80, p => (typeof p.apiKey === 'string' && API_KEY_RE.test(p.apiKey) ? { apiKey: p.apiKey } : 'OctoPrint needs an API key')),
+  // These three take no password: whoever is on the network can read them.
+  creality: withPort(9999, () => ({})),
+  elegoo: withPort(3030, () => ({})),
+  flashforge: withPort(8899, () => ({})),
 }
 
 /* One printer entry -> a clean copy, or null with the reason. */

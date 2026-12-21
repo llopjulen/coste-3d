@@ -17,6 +17,10 @@ import { createLocalStore } from './ordersStore.js'
 import { OPEN_STATUSES, ordersByQuote } from './orders.js'
 import { TRANSIENT, buildSearch, parseRoute } from './route.js'
 import Account from './Account.jsx'
+import CloudFleet from './CloudFleet.jsx'
+import OperatorQueue from './OperatorQueue.jsx'
+import QuoteLinks from './QuoteLinks.jsx'
+import { useCloud, useCloudSync } from './cloud/useCloud.js'
 import { cloudMode } from './cloud/session.js'
 import { adviceFor } from './advice.js'
 import NavIcon from './NavIcons.jsx'
@@ -26,6 +30,10 @@ import { isAgentEnabled, setAgentEnabled } from './agent.js'
 import { COST_PER, MAX_EXTRA_COSTS, MAX_EXTRA_FILAMENTS, calculate, goodHoursPerMonth, capacity, normalizeExtraCosts, normalizeExtras } from './calculate.js'
 import { useI18n } from './i18n/context.js'
 import { LANGS, LANG_NAMES, selectorVisible } from './i18n/index.js'
+import Inventory from './Inventory.jsx'
+import { available, filamentsOf, formatSpoolCode, remaining, spoolName } from './spools.js'
+import { createLocalSpoolsStore } from './spoolsStore.js'
+import { useSpools } from './useSpools.js'
 import { fmtMoney, fmtNumber, moneyParts as splitMoney, numberToText, parseNumber } from './i18n/format.js'
 import { currencySymbol, fromDisplay, toDisplay } from './money.js'
 
@@ -214,7 +222,34 @@ function Field({ id, label, unit, money, help, value, onChange }) {
 /* The part's other filaments: each one with its own spool price, spool weight
    and grams, so a two-colour print is priced with what each spool really cost.
    `list` and `onChange` come from App (the form's state lives there). */
-function ExtraFilaments({ list, onChange }) {
+/* Which spool of the inventory a filament comes from. Picking one fills in
+   its real price and weight, so the cost is that of the spool on the shelf
+   and not of a number typed months ago. Only drawn if there are spools.
+   Clearing it REMOVES the key (it isn't set to null): a saved quote must read
+   the same here and in its backup, or merging would take it for two. */
+function SpoolPicker({ id, inventory, value, onPick }) {
+  const { t, locale } = useI18n()
+  if (!inventory) return null
+  const list = inventory.spools.filter(s => !s.archived || s.id === value)
+  if (list.length === 0) return null
+  return (
+    <div className="field">
+      <div className="row">
+        <label htmlFor={id}>{t('inv.pick')}</label>
+        <select id={id} className="preset-select" value={list.some(s => s.id === value) ? value : ''} onChange={e => onPick(list.find(s => s.id === e.target.value) ?? null)}>
+          <option value="">{t('inv.pick.none')}</option>
+          {list.map(s => <option key={s.id} value={s.id}>{formatSpoolCode(s.code)} {spoolName(s)} · {fmtNumber(locale, remaining(s, inventory.movements), 0)} g</option>)}
+        </select>
+      </div>
+    </div>
+  )
+}
+const withSpool = (inputs, spool) => {
+  const { spoolId: _old, ...rest } = inputs
+  return spool ? { ...rest, spoolId: spool.id, spoolPrice: spool.price, spoolWeight: spool.netWeight } : rest
+}
+
+function ExtraFilaments({ list, onChange, inventory }) {
   const { t } = useI18n()
   const update = (id, patch) => onChange(list.map(f => (f.id === id ? { ...f, ...patch } : f)))
   const remove = id => onChange(list.filter(f => f.id !== id))
@@ -238,6 +273,7 @@ function ExtraFilaments({ list, onChange }) {
               />
               <button type="button" className="row-btn danger" aria-label={t('filament.remove', { name: f.label || title })} onClick={() => remove(f.id)}>✕</button>
             </div>
+            <SpoolPicker id={`extra-${f.id}-spool`} inventory={inventory} value={f.spoolId} onPick={s => onChange(list.map(x => (x.id === f.id ? withSpool(x, s) : x)))} />
             <Field id={`extra-${f.id}-price`} label={t('filament.price')} money value={f.spoolPrice} onChange={v => update(f.id, { spoolPrice: v })} />
             <Field id={`extra-${f.id}-weight`} label={t('filament.weight')} unit="g" value={f.spoolWeight} onChange={v => update(f.id, { spoolWeight: v })} />
             <Field id={`extra-${f.id}-grams`} label={t('filament.grams')} unit="g" value={f.grams} onChange={v => update(f.id, { grams: toNumber(v) })} />
@@ -316,11 +352,17 @@ function ExtraCosts({ list, onChange, monthHours }) {
 
 /* Footer under the calculator and the history: what it is, the privacy
    promise and where to send ideas. */
+/* `synced`: with the cloud on, "your data never leaves this browser" would be
+   a lie, so the line changes. */
+const SyncedContext = createContext(false)
 function SiteFooter() {
   const { t } = useI18n()
+  const synced = useContext(SyncedContext)
   return (
     <footer className="site-foot">
-      <span>{t('footer.tagline')}</span>
+      <span>{t(synced ? 'footer.synced' : 'footer.tagline')}</span>
+      {/* Same as typing /?agent: the tab stays off until someone asks for it (agent.js). */}
+      {!isAgentEnabled() && !synced && <a href="?agent">{t('footer.printers')}</a>}
       <a href="https://github.com/llopjulen/coste-3d/issues">{t('footer.feedback')}</a>
     </footer>
   )
@@ -331,6 +373,7 @@ function SiteFooter() {
    every render would make it reload in a loop. Swapping this line for the
    Supabase store is the only change the screens will need. */
 const ordersStore = createLocalStore()
+const spoolsStore = createLocalSpoolsStore()
 
 /* ==================================================================
    4) APP
@@ -467,8 +510,12 @@ export default function App({ agentOptIn = false }) {
     setD(current => ({ ...current, ...restoredSetup }))
     setHasSavedSetup(Object.keys(restoredSetup).length > 0)
     if (result.lastBackupAt) setLastBackupAt(result.lastBackupAt)
-    // Orders and customers were written to storage by applyRestore: read them again.
-    orders.reload()
+    // Orders and customers were written to storage by applyRestore: read them
+    // again. With the cloud on, what the file had and the workshop doesn't is
+    // sent first; reading the cloud directly would wipe what was restored.
+    inventory.reload()
+    if (sync.store) ordersStore.load().then(local => sync.store.pushLocal(local)).catch(console.error).then(orders.reload)
+    else orders.reload()
     return result.stats
   }
 
@@ -496,15 +543,28 @@ export default function App({ agentOptIn = false }) {
     if (agentOptIn) return 'printers'
     const { view: linked } = parseRoute(window.location.search)
     if (TRANSIENT.includes(linked)) return 'history'
-    if (linked === 'printers' && !isAgentEnabled()) return 'calculator'
+    if (linked === 'printers' && !isAgentEnabled() && cloudMode() === 'off') return 'calculator'
     if (linked === 'account' && cloudMode() === 'off') return 'calculator'
     return linked
   })
 
-  // Orders and customers, shared by the Orders tab (and soon the calendar).
-  const orders = useOrders(ordersStore)
+  // The account, its workshop and this device's sync. Without a backend both
+  // answer "nothing" and everything below stays on this browser.
+  const cloud = useCloud(t('ws.defaultName'))
+  const sync = useCloudSync(cloud, savedQuotes, setSavedQuotes)
+  // Orders and customers, shared by the Orders tab and the calendar: from the
+  // workshop if this device syncs with it, from this browser if not.
+  const orders = useOrders(sync.store ?? ordersStore)
+  const operator = cloud.role === 'operator'
+  /* The inventory, only while the orders live in this browser: the workshop's
+     database doesn't keep which spool a line uses yet (docs/INVENTARIO.md), so
+     with the cloud on it would count nothing and look right. */
+  const inventoryOn = !sync.active && !operator
+  const inventory = useSpools(spoolsStore, inventoryOn && orders.status === 'ready' ? orders.orders : null)
   // Which order or customer page is open in the Orders tab (null = the lists).
-  const [ordersOpen, setOrdersOpen] = useState(() => parseRoute(window.location.search).open)
+  const [ordersOpen, setOrdersOpen] = useState(() => { const r = parseRoute(window.location.search); return r.view === 'orders' ? r.open : null })
+  // The spool whose sheet is open in the inventory (from its label's QR, too).
+  const [spoolOpen, setSpoolOpen] = useState(() => { const r = parseRoute(window.location.search); return r.view === 'inventory' ? r.open : null })
   const openOrders = target => { setOrdersOpen(target); setView('orders'); window.scrollTo(0, 0) }
   const openOrdersCount = orders.orders.filter(o => OPEN_STATUSES.includes(o.status)).length
   // Parts ticked in History for a new order: Orders opens "New order" with them.
@@ -526,7 +586,8 @@ export default function App({ agentOptIn = false }) {
 
   // The account tab exists only with a backend (or the ?cloud=mock test mode):
   // with neither, nobody sees a "Sign in" that leads nowhere. Read once.
-  const [cloudOn] = useState(() => cloudMode() !== 'off')
+  const cloudOn = cloud.on
+  const printersOn = () => agentOn || cloud.ready
 
   // Whether this browser shows the Printers tab (opt-in, see agent.js).
   // State, not just storage, so hiding the tab takes effect at once.
@@ -563,7 +624,7 @@ export default function App({ agentOptIn = false }) {
       el.classList.toggle('more-left', el.scrollLeft > 4)
       el.classList.toggle('more-right', el.scrollLeft + el.clientWidth < el.scrollWidth - 4)
     }
-    el.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    el.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'center' })
     update()
     el.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
@@ -577,14 +638,14 @@ export default function App({ agentOptIn = false }) {
      came FROM the URL (Back, below) doesn't push itself again. */
   const firstSync = useRef(true)
   useEffect(() => {
-    const next = buildSearch(window.location.search, { view, open: view === 'orders' ? ordersOpen : null })
+    const next = buildSearch(window.location.search, { view, open: view === 'orders' ? ordersOpen : view === 'inventory' ? spoolOpen : null })
     if (next !== window.location.search) {
       const url = window.location.pathname + next + window.location.hash
       if (firstSync.current) window.history.replaceState(null, '', url)
       else window.history.pushState(null, '', url)
     }
     firstSync.current = false
-  }, [view, ordersOpen])
+  }, [view, ordersOpen, spoolOpen])
 
   /* URL -> screen, when the person presses Back or Forward. */
   useEffect(() => {
@@ -592,7 +653,8 @@ export default function App({ agentOptIn = false }) {
       const r = parseRoute(window.location.search)
       const lost = (r.view === 'report' && !report.quotes.length) || (r.view === 'quote' && !quoteParts.length)
       setView(lost ? 'history' : r.view === 'account' && !cloudOn ? 'calculator' : r.view)
-      setOrdersOpen(r.open)
+      setOrdersOpen(r.view === 'orders' ? r.open : null)
+      setSpoolOpen(r.view === 'inventory' ? r.open : null)
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
@@ -763,6 +825,7 @@ export default function App({ agentOptIn = false }) {
           id: i + 1,
           label: f.label,
           grams: f.grams,
+          ...(old?.spoolId ? { spoolId: old.spoolId } : {}),
           spoolPrice: old?.spoolPrice ?? current.spoolPrice,
           spoolWeight: old?.spoolWeight ?? current.spoolWeight,
         }
@@ -779,17 +842,30 @@ export default function App({ agentOptIn = false }) {
   // The result isn't stored in state, it's recalculated on every render.
   const r = calculate(d)
   const cap = capacity(d)
+  /* Is there enough on the spools for this order? Asked when the price is
+     given, which is when it can still be fixed. What other open orders have
+     already taken doesn't count as available. */
+  const lacking = !inventoryOn ? [] : inventory.spools.flatMap(s => {
+    const need = filamentsOf(d).reduce((sum, f) => (f.spoolId === s.id ? sum + f.grams * r.units : sum), 0)
+    const free = available(s, inventory.movements, orders.orders)
+    return need > free ? [{ spool: s, need, free }] : []
+  })
   const tips = adviceFor(d)
   // The big price at the top of the result, split to style its cents.
   const price = moneyParts(r.recommendedPrice)
 
   return (
+    <SyncedContext.Provider value={sync.active}>
     <CurrencyContext.Provider value={currencyCtx}>
       {/* Hidden until focused with Tab: lets keyboard users jump past the
           sidebar (nine stops) straight to the screen. Web Interface Guidelines. */}
       <a className="skip-link no-print" href="#contenido">{t('a11y.skip')}</a>
       <header className="topbar no-print">
         <strong className="brand"><Logo size={20} small /> <span className="brand-name">layercents</span></strong>
+        {/* The glass is on a wrapper because the tabs fade at the edge where
+            there are more (a mask), and a mask on the same element would fade
+            the glass too. On desktop the wrapper is not a box (glass.css). */}
+        <div className="tabs-glass">
         <nav className="tabs" ref={tabsRef}>
           <button
             type="button"
@@ -834,6 +910,17 @@ export default function App({ agentOptIn = false }) {
             <NavIcon name="calendar" />
             <span className="tab-label">{t('nav.calendar')}</span>
           </button>
+          {inventoryOn && (
+            <button
+              type="button"
+              className={`tab ${view === 'inventory' ? 'active' : ''}`}
+              aria-current={view === 'inventory' ? 'page' : undefined}
+              onClick={() => { setSpoolOpen(null); setView('inventory') }}
+            >
+              <NavIcon name="inventory" />
+              <span className="tab-label">{t('nav.inventory')}</span>
+            </button>
+          )}
           <button
             type="button"
             className={`tab ${view === 'plans' ? 'active' : ''}`}
@@ -844,7 +931,7 @@ export default function App({ agentOptIn = false }) {
             <span className="tab-label">{t('nav.plans')}</span>
           </button>
           {/* Only for those who turned it on: nobody else ever calls 127.0.0.1. */}
-          {agentOn && (
+          {printersOn() && (
             <button
               type="button"
               className={`tab ${view === 'printers' ? 'active' : ''}`}
@@ -867,6 +954,7 @@ export default function App({ agentOptIn = false }) {
             </button>
           )}
         </nav>
+        </div>
         <div className="topbar-end">
           <button
             type="button"
@@ -909,9 +997,11 @@ export default function App({ agentOptIn = false }) {
       {/* agentOn is checked again here: if the tab was hidden, the screen goes too. */}
       {view === 'account' && cloudOn ? (
         <>
-          <Account />
+          <Account account={cloud} sync={sync} onGoToPlans={() => setView('plans')} />
           <div className="wrap wrap-foot"><SiteFooter /></div>
         </>
+      ) : view === 'orders' && operator ? (
+        <OperatorQueue cloud={cloud} />
       ) : view === 'orders' ? (
         <>
           <Orders
@@ -940,19 +1030,35 @@ export default function App({ agentOptIn = false }) {
           />
           <div className="wrap wrap-foot"><SiteFooter /></div>
         </>
+      ) : view === 'inventory' && inventoryOn ? (
+        <>
+          <Inventory
+            inventory={inventory}
+            orders={orders.orders}
+            formatMoney={formatMoney}
+            currency={currencyCtx}
+            open={spoolOpen?.id ?? null}
+            onOpen={setSpoolOpen}
+            onOpenOrder={id => openOrders({ kind: 'order', id })}
+          />
+          <div className="wrap wrap-foot"><SiteFooter /></div>
+        </>
       ) : view === 'plans' ? (
         <>
-          <Plans />
+          <Plans cloud={cloud} onGoToAccount={() => setView('account')} />
           <div className="wrap wrap-foot"><SiteFooter /></div>
         </>
       ) : view === 'printers' && agentOn ? (
         <Printers onTurnOff={turnOffAgent} />
+      ) : view === 'printers' && cloud.ready ? (
+        <CloudFleet cloud={cloud} onGoToAccount={() => setView('account')} />
       ) : view === 'quote' ? (
         <CustomerQuote
           quotes={quoteParts}
           currency={currency}
           rate={rates[currency] || 1}
           onBack={() => setView('history')}
+          cloud={cloud}
         />
       ) : view === 'report' ? (
         <Report
@@ -967,6 +1073,7 @@ export default function App({ agentOptIn = false }) {
           <h1>{t('history.title')}</h1>
           {/* Above the list, so it's seen; renders nothing unless a backup is due. */}
           <BackupReminder quotes={savedQuotes} lastBackupAt={lastBackupAt} onBackup={backupNow} />
+          {cloud.finance && <QuoteLinks cloud={cloud} quotes={savedQuotes} onCreateOrder={parts => { setOrdersPreset(parts); openOrders(null) }} />}
           <History
             quotes={savedQuotes}
             formatMoney={formatMoney}
@@ -1010,10 +1117,18 @@ export default function App({ agentOptIn = false }) {
               <section className="panel" key={section.id} id={section.id}>
                 <h2>{t(section.titleKey)}</h2>
                 <div className="body">
+                  {section.id === 'sec-material' && (
+                    <SpoolPicker id="spoolId" inventory={inventoryOn ? inventory : null} value={d.spoolId} onPick={s => setD(current => withSpool(current, s))} />
+                  )}
                   {section.fields.map(renderField)}
                   {section.id === 'sec-material' && (
                     <>
-                      <ExtraFilaments list={d.extraFilaments} onChange={set('extraFilaments')} />
+                      <ExtraFilaments list={d.extraFilaments} onChange={set('extraFilaments')} inventory={inventoryOn ? inventory : null} />
+                      {lacking.map(l => (
+                        <p className="spool-lack" role="status" key={l.spool.id}>
+                          {t('inv.lack', { name: `${formatSpoolCode(l.spool.code)} ${spoolName(l.spool)}`, need: fmtNumber(locale, l.need, 0), free: fmtNumber(locale, Math.max(l.free, 0), 0) })}
+                        </p>
+                      ))}
                       <div className="extra-add">
                         <button type="button" className="controls" onClick={addFilament} disabled={d.extraFilaments.length >= MAX_EXTRA_FILAMENTS}>
                           + {t('filament.add')}
@@ -1290,5 +1405,6 @@ export default function App({ agentOptIn = false }) {
       </div>
       )}
     </CurrencyContext.Provider>
+    </SyncedContext.Provider>
   )
 }
