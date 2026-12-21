@@ -2,6 +2,20 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-21, La base de datos entera: taller, plan, pedidos, personas, flota y presupuestos online
+- Archivo y sitio: supabase/migrations/ (siete archivos), supabase/tests/cloud.test.sql (nuevo), supabase/reference/ (el esquema antiguo, movido), docs/NUBE.md, docs/MAPA.md.
+- Qué cambió: las dos primeras migraciones son las que escribió Julen en su rama `feature/supabase-orders`, reconstruidas aquí porque esa rama no estaba en GitHub, con comentarios por línea y algún `check` de longitud más. Las otras cinco son nuevas. Pasan los 95 tests del taller, los 89 de pedidos y 76 nuevos.
+- Por qué:
+  - **Claves foráneas compuestas** `(workspace_id, order_id)`: garantizan que una línea y su pedido son del mismo taller. La política lo comprueba también, para dar un `42501` y no un `23503`. Descartado: solo la política, porque un fallo en ella dejaría datos mezclados.
+  - **El plan con políticas `as restrictive`:** se suman con AND a las que ya había, así que cobrar no obligó a tocar ninguna. Sin plan se lee, se exporta y se borra, no se escribe.
+  - **Prueba de 14 días por persona y no por taller:** si no, crear otro taller daría otra prueba.
+  - **El agente entra por funciones SQL y no por Edge Functions:** misma seguridad, pero se prueban en la misma transacción que lo demás y no hay nada más que desplegar. `agent_push` copia solo los campos que conoce, así que una IP enviada por error no se guarda (hay un test).
+  - **`event_at` en `subscriptions`:** los webhooks pueden llegar repetidos y desordenados. Un aviso viejo no pisa a uno nuevo.
+  - **Pruebas de las pruebas:** 20 mutaciones (quitar un permiso, saltarse una comprobación…), las 20 detectadas.
+- Concepto nuevo: política restrictiva. Las políticas normales son permisivas: basta con que una diga sí (OR). Con `create policy x on t as restrictive …` esa condición se exige además de las otras (AND). Ejemplo: «soy del taller» OR «soy el dueño», AND «el taller ha pagado».
+- De la carrera: Bases de datos: claves foráneas compuestas, atomicidad (`save_order`), bloqueos con `select … for update`, relación uno a uno (`order_finance`). Concurrencia: `next_order_number` en una sentencia evita la condición de carrera. Seguridad: mínimo privilegio y guardar huellas en vez de secretos.
+- Cómo probarlo: `supabase db reset && npm run test:db`. Los tres archivos de tests tienen que salir en verde y la carrera tiene que decir «40 números distintos».
+
 ### 2026-11-25, Veredicto «¿merece la pena?» por hora de impresora
 - Archivo y sitio: src/calculate.js (`calculate` devuelve `minPerHour`, `minPrice` y `worth`; función nueva `worthIt`); src/App.jsx (campo `minProfitPerHour` en la sección «plataforma» de `SECTIONS`, que ya es «Your setup», y el párrafo `hero-verdict` justo debajo de `hero-rows`); src/index.css (`.hero-verdict`); src/i18n/en.js, es.js y fr.js (`field.minProfitPerHour.*` y `hero.verdict*`); src/calculate.test.js (6 tests nuevos).
 - Qué cambió: un campo nuevo en «Your setup», «Beneficio mínimo por hora de impresora» (3 € por defecto), y bajo las filas del precio recomendado una frase sobre TU precio: «Supera tu mínimo de 3,00 € la hora», «Por debajo de tu mínimo… Con al menos 17,08 € lo alcanzas» o, en rojo, «A este precio pierdes dinero». No cambia ningún precio ni ninguna fórmula existente.

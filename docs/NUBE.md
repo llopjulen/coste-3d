@@ -31,6 +31,8 @@ El mensaje de privacidad pasa de «nada sale de tu red» a: **los datos de acces
 
 ## Cómo se vincula un agente (patrón «device flow»)
 
+**Cambiado el 2026-12-21:** lo que aquí se llama `agent-pair-start`, `agent-pair-confirm`, `agent-pair-poll` y `agent-ingest` son **funciones de Postgres** (`agent_pair_start`, `agent_pair_confirm`, `agent_pair_poll`, `agent_push`), no Edge Functions. Hacen lo mismo con la misma seguridad, se prueban con pgTAP y no hay que desplegarlas aparte. Edge Functions quedan solo para lo que habla con otros servicios: cobro (Polar), correo y borrar la cuenta.
+
 Es el mismo patrón de `gh auth login` o de la tele que enseña un código: el agente no tiene teclado cómodo ni debe ver la contraseña de la persona.
 
 1. `npm run agent -- link` llama a la función `agent-pair-start`. Devuelve un `device_code` (secreto, largo, solo para el agente) y un `user_code` corto (por ejemplo `K7QX-M2PD`, caduca en 10 min).
@@ -58,7 +60,9 @@ El agente usa ese token, **no** la sesión de la persona. El token pertenece al 
 | `jobs` | un trabajo (`id` estable, impresora, nombre, inicio, fin, resultado, minutos estimados y reales) | función `agent-ingest` |
 | `subscriptions` | plan y estado **del taller**, según el webhook de pago | solo la función `payments-webhook` |
 
-Política tipo: `using (public.is_member(workspace_id))` para lo que ven todos los miembros, y `using (public.has_role(workspace_id, array['owner','manager']))` para lo que es de finanzas (docs/TALLER.md explica por qué hay dos grupos y cómo se comprueba el rol sin recursión). La web **solo lee** `printers`, `printer_status`, `jobs` y `subscriptions`; escribirlas es cosa de funciones con la clave de servicio.
+Política tipo: `using (public.is_member(workspace_id))` para lo que ven todos los miembros, y `using (public.has_role(workspace_id, array['owner','manager']))` para lo que es de finanzas (docs/TALLER.md explica por qué hay dos grupos y cómo se comprueba el rol sin recursión). **El plan se comprueba en la base de datos (2026-12-21):** `has_plan(workspace_id)` es cierta con la suscripción al día o durante la prueba de 14 días (una por persona). Sin plan, unas políticas `as restrictive` dejan el taller en solo lectura: se puede ver, exportar y borrar, no escribir.
+
+La web **solo lee** `printers`, `printer_status`, `jobs` y `subscriptions`; escribirlas es cosa de funciones con la clave de servicio.
 
 La flota en vivo se pinta con **Supabase Realtime** sobre `printer_status`: la web se suscribe a cambios en lugar de preguntar cada 3 s.
 
