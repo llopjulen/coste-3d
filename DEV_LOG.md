@@ -2,6 +2,14 @@
 
 Registro de cambios del proyecto. La entrada más nueva va arriba.
 
+### 2026-12-22, Dependencias al día por seguridad
+- Archivo y sitio: package-lock.json. Ningún archivo de código cambia.
+- Qué cambió: `npm update` dentro de los rangos que ya había. Vite pasa a la 8.4.5, React a la 19.3.1, y se actualizan `semver` y `source-map-js`, que son dependencias de otras dependencias. `npm audit` pasa de 3 avisos (uno crítico) a 0.
+- Por qué: el aviso crítico era de Vite 8.3: con el servidor de desarrollo abierto a la red (`npm run dev -- --host`), alguien del mismo wifi podía ejecutar código en el ordenador. La web publicada no estaba afectada, porque Vite solo la construye y no viaja con ella. `three` se queda en la 0.186: la 0.188 sale del rango, puede cambiar cómo se ve la pieza y no arregla nada de seguridad.
+- Concepto nuevo: el rango `^8.3.0` acepta cualquier 8.x a partir de la 8.3. Lo que se instala de verdad lo fija `package-lock.json`, así que actualizar es cambiar ese archivo.
+- De la carrera: Seguridad: cadena de suministro. El fallo no estaba en nuestro código, sino en una herramienta de la que dependemos.
+- Cómo probarlo: `npm install && npm audit` (0 vulnerabilidades), `npm test` (328) y `npm run build && npm run preview`: la calculadora, la pieza 3D y el Historial van igual que antes.
+
 ### 2026-11-25, Veredicto «¿merece la pena?» por hora de impresora
 - Archivo y sitio: src/calculate.js (`calculate` devuelve `minPerHour`, `minPrice` y `worth`; función nueva `worthIt`); src/App.jsx (campo `minProfitPerHour` en la sección «plataforma» de `SECTIONS`, que ya es «Your setup», y el párrafo `hero-verdict` justo debajo de `hero-rows`); src/index.css (`.hero-verdict`); src/i18n/en.js, es.js y fr.js (`field.minProfitPerHour.*` y `hero.verdict*`); src/calculate.test.js (6 tests nuevos).
 - Qué cambió: un campo nuevo en «Your setup», «Beneficio mínimo por hora de impresora» (3 € por defecto), y bajo las filas del precio recomendado una frase sobre TU precio: «Supera tu mínimo de 3,00 € la hora», «Por debajo de tu mínimo… Con al menos 17,08 € lo alcanzas» o, en rojo, «A este precio pierdes dinero». No cambia ningún precio ni ninguna fórmula existente.
